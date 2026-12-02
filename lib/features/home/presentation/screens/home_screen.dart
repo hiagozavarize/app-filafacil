@@ -193,16 +193,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  // Card Atalho Próximo da Fila
+                  // Card informativo da Fila Atual
                   if (nextTicket != null)
                     InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        ref
-                            .read(queueProvider.notifier)
-                            .selectTicketForCall(nextTicket);
-                        context.push('/patient-call');
-                      },
+                      onTap: () => context.push('/consult-queue'),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(

@@ -9,6 +9,7 @@ import 'package:filafacil_ubs/features/home/presentation/screens/home_screen.dar
 import 'package:filafacil_ubs/features/queue/data/repositories/queue_repository.dart';
 import 'package:filafacil_ubs/features/queue/domain/entities/queue_ticket.dart';
 import 'package:filafacil_ubs/features/queue/presentation/providers/queue_provider.dart';
+import 'package:filafacil_ubs/features/queue/presentation/screens/consult_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/patient_call_screen.dart';
 import 'package:filafacil_ubs/features/stats/data/repositories/stats_repository.dart';
 import 'package:filafacil_ubs/features/stats/domain/entities/dashboard_stats.dart';
@@ -203,7 +204,7 @@ void main() {
   });
 
   testWidgets(
-    'PatientCallScreen conclui atendimento no diálogo sem erro de controller descartado',
+    'ConsultQueueScreen e PatientCallScreen exibem fila e detalhes sem opções de chamar próximo ou chamar na TV',
     (WidgetTester tester) async {
       final mockRepo = MockQueueRepository();
       final container = ProviderContainer(
@@ -217,11 +218,11 @@ void main() {
       await container.read(queueProvider.notifier).loadQueue();
 
       final router = GoRouter(
-        initialLocation: '/home',
+        initialLocation: '/consult-queue',
         routes: [
           GoRoute(
-            path: '/home',
-            builder: (_, _) => const Scaffold(body: Text('Home')),
+            path: '/consult-queue',
+            builder: (_, _) => const ConsultQueueScreen(),
           ),
           GoRoute(
             path: '/patient-call',
@@ -237,19 +238,30 @@ void main() {
           child: MaterialApp.router(routerConfig: router),
         ),
       );
-      router.push('/patient-call');
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Concluir Atendimento'));
-      await tester.tap(find.text('Concluir Atendimento'));
+      // Não deve haver botões de chamar próximo da fila ou chamar paciente
+      expect(find.text('Chamar Próximo da Fila'), findsNothing);
+      expect(find.text('Chamar'), findsNothing);
+      expect(find.text('Adicionar Paciente'), findsOneWidget);
+
+      // Abre os detalhes de um paciente na fila
+      await tester.ensureVisible(find.text('Ver detalhes').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver detalhes').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Finalizar Atendimento'), findsOneWidget);
-      await tester.tap(find.text('Concluir'));
+      expect(find.text('Detalhes na Fila'), findsOneWidget);
+      expect(find.text('SENHA AGENDADA NA FILA'), findsOneWidget);
+      expect(find.text('Chamar no Painel da TV'), findsNothing);
+      expect(find.text('Chamar Novamente no Painel'), findsNothing);
+      expect(find.text('Ver Comprovante da Senha'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Voltar para a Fila'));
+      await tester.tap(find.text('Voltar para a Fila'));
       await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Consultar Fila'), findsOneWidget);
     },
   );
 

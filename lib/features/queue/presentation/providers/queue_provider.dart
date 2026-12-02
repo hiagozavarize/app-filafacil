@@ -224,7 +224,10 @@ class QueueNotifier extends Notifier<QueueState> {
   }
 
   void selectTicketForCall(QueueTicket ticket) {
-    state = state.copyWith(selectedCallTicket: ticket);
+    state = state.copyWith(
+      selectedCallTicket: ticket,
+      latestCreatedTicket: ticket,
+    );
   }
 
   Future<List<Patient>> searchPatients(String query) async {

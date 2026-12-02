@@ -8,69 +8,20 @@ import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/section_card.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../domain/entities/queue_ticket.dart';
 import '../providers/queue_provider.dart';
 
-/// 09. `menu inicial - atendimento do paciente` (Node `11:479` no Figma).
-/// Integrada a `/api/tickets/{id}/call`, `/start`, `/recall`, `/finish` e `/absent`.
-class PatientCallScreen extends ConsumerStatefulWidget {
+/// 09. Detalhes do Agendamento na Fila (somente consulta e comprovante;
+/// a chamada de pacientes e o painel da TV ficam exclusivamente no sistema web da UBS).
+class PatientCallScreen extends ConsumerWidget {
   const PatientCallScreen({super.key});
 
   @override
-  ConsumerState<PatientCallScreen> createState() => _PatientCallScreenState();
-}
-
-class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
-  void _showFeedback(String message, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? AppColors.vermelho : AppColors.verdeSaude,
-      ),
-    );
-  }
-
-  Future<void> _handleFinishDialog(QueueTicket ticket) async {
-    final result = await showDialog<({String cid10, String notes})>(
-      context: context,
-      builder: (_) => _FinishAttendanceDialog(
-        initialCid10: ticket.cid10 ?? '',
-        initialNotes: ticket.triageNotes,
-      ),
-    );
-
-    if (result == null || !mounted) return;
-
-    final ok = await ref
-        .read(queueProvider.notifier)
-        .finishAttendance(
-          ticketId: ticket.id,
-          cid10: result.cid10.isEmpty ? null : result.cid10,
-          notes: result.notes.isEmpty ? null : result.notes,
-        );
-
-    if (!mounted) return;
-    if (ok) {
-      _showFeedback('Atendimento de ${ticket.patientName} finalizado!');
-      context.pop();
-    } else {
-      _showFeedback(
-        ref.read(queueProvider).errorMessage ??
-            'Erro ao finalizar atendimento.',
-        isError: true,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final agent = ref.watch(authProvider).agent;
     final queueState = ref.watch(queueProvider);
     final ticket =
         queueState.selectedCallTicket ??
         (queueState.tickets.isNotEmpty ? queueState.tickets.first : null);
-    final notifier = ref.read(queueProvider.notifier);
 
     return Scaffold(
       appBar: FilaFacilHeader(
@@ -87,7 +38,7 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                     title: 'Nenhum Paciente Selecionado',
                     children: [
                       const Text(
-                        'Selecione uma senha na fila para gerenciar o atendimento.',
+                        'Selecione um agendamento na fila para visualizar os detalhes.',
                         textAlign: TextAlign.center,
                         style: AppTextStyles.bodyRegular,
                       ),
@@ -101,13 +52,12 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Atendimento do Paciente',
+                        'Detalhes na Fila',
                         style: AppTextStyles.pageTitle,
                       ),
                       const SizedBox(height: 18),
                       SectionCard(
                         children: [
-                          // Banner Painel da TV da UBS
                           Container(
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(
@@ -121,11 +71,7 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                             child: Column(
                               children: [
                                 Text(
-                                  ticket.status == QueueStatus.inAttendance
-                                      ? 'EM ATENDIMENTO NO CONSULTÓRIO'
-                                      : ticket.status == QueueStatus.called
-                                      ? 'CHAMANDO NO PAINEL DA UBS'
-                                      : 'AGUARDANDO CHAMADA NO PAINEL',
+                                  'SENHA AGENDADA NA FILA',
                                   style: AppTextStyles.caption.copyWith(
                                     color: AppColors.azulClaro,
                                     fontWeight: FontWeight.w600,
@@ -145,7 +91,7 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Status: ${ticket.status.label} • Emitido às ${ticket.scheduledTime}',
+                                  'Status: ${ticket.status.label} • Horário: ${ticket.scheduledTime}',
                                   style: AppTextStyles.caption.copyWith(
                                     color: AppColors.verdeClaro,
                                     fontSize: 12,
@@ -156,7 +102,7 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                           ),
                           const Center(
                             child: Text(
-                              'Ficha do Paciente',
+                              'Ficha do Agendamento',
                               style: AppTextStyles.sectionTitle,
                             ),
                           ),
@@ -179,107 +125,41 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                           ),
                           _FichaRow(
                             label: 'Especialidade:',
-                            value: '${ticket.specialty} • ${ticket.doctorName}',
+                            value: ticket.specialty,
                           ),
                           _FichaRow(
-                            label: 'Triagem / Notas:',
+                            label: 'Unidade / Sala:',
+                            value: '${ticket.ubsName} • ${ticket.room}',
+                          ),
+                          _FichaRow(
+                            label: 'Data e Hora:',
+                            value:
+                                '${ticket.scheduledDate} às ${ticket.scheduledTime}',
+                          ),
+                          _FichaRow(
+                            label: 'Observações:',
                             value: ticket.triageNotes,
                           ),
                           const SizedBox(height: 4),
-                          if (ticket.status == QueueStatus.waiting ||
-                              ticket.status == QueueStatus.next)
-                            FilaFacilButton(
-                              label: 'Chamar no Painel da TV',
-                              width: 290,
-                              isLoading: queueState.isActionLoading,
-                              onPressed: () async {
-                                final called = await notifier.callTicket(
-                                  ticketId: ticket.id,
-                                  roomName: ticket.room,
-                                  doctorName: agent.name,
-                                );
-                                if (called != null) {
-                                  _showFeedback(
-                                    '${ticket.patientName} chamado(a) na ${ticket.room}!',
-                                  );
-                                } else {
-                                  _showFeedback(
-                                    ref.read(queueProvider).errorMessage ??
-                                        'Erro ao chamar senha.',
-                                    isError: true,
-                                  );
-                                }
-                              },
-                            ),
-                          if (ticket.status == QueueStatus.called)
-                            FilaFacilButton(
-                              label: 'Iniciar Atendimento',
-                              variant: FilaFacilButtonVariant.success,
-                              width: 290,
-                              isLoading: queueState.isActionLoading,
-                              onPressed: () async {
-                                final ok = await notifier.startAttendance(
-                                  ticket.id,
-                                );
-                                if (ok) {
-                                  _showFeedback(
-                                    'Atendimento iniciado em ${ticket.room}!',
-                                  );
-                                } else {
-                                  _showFeedback(
-                                    ref.read(queueProvider).errorMessage ??
-                                        'Erro ao iniciar atendimento.',
-                                    isError: true,
-                                  );
-                                }
-                              },
-                            ),
                           FilaFacilButton(
-                            label: 'Concluir Atendimento',
+                            label: 'Ver Comprovante da Senha',
                             variant: FilaFacilButtonVariant.success,
                             width: 290,
-                            isLoading: queueState.isActionLoading,
-                            onPressed: () => _handleFinishDialog(ticket),
-                          ),
-                          FilaFacilButton(
-                            label: 'Chamar Novamente no Painel',
-                            width: 290,
-                            isLoading: queueState.isActionLoading,
-                            onPressed: () async {
-                              final ok = await notifier.recallTicket(ticket.id);
-                              if (ok) {
-                                _showFeedback(
-                                  'Rechamada enviada para ${ticket.patientName} (${ticket.positionBadge}) na ${ticket.room}!',
-                                );
-                              } else {
-                                _showFeedback(
-                                  ref.read(queueProvider).errorMessage ??
-                                      'Erro ao rechamar no painel.',
-                                  isError: true,
-                                );
-                              }
+                            onPressed: () {
+                              ref
+                                  .read(queueProvider.notifier)
+                                  .selectTicketForCall(ticket);
+                              context.push('/ticket-receipt');
                             },
                           ),
                           FilaFacilButton(
-                            label: 'Marcar como Não Compareceu',
-                            variant: FilaFacilButtonVariant.dangerOutline,
+                            label: 'Voltar para a Fila',
                             width: 290,
-                            height: 44,
-                            isLoading: queueState.isActionLoading,
-                            onPressed: () async {
-                              final ok = await notifier.markAbsent(ticket.id);
-                              if (!context.mounted) return;
-                              if (ok) {
-                                _showFeedback(
-                                  'Paciente marcado como ausente.',
-                                );
+                            onPressed: () {
+                              if (context.canPop()) {
                                 context.pop();
                               } else {
-                                _showFeedback(
-                                  ref.read(queueProvider).errorMessage ??
-                                      'Erro ao marcar ausência.',
-                                  isError: true,
-                                );
+                                context.go('/consult-queue');
                               }
                             },
                           ),
@@ -290,95 +170,6 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _FinishAttendanceDialog extends StatefulWidget {
-  const _FinishAttendanceDialog({
-    required this.initialCid10,
-    required this.initialNotes,
-  });
-
-  final String initialCid10;
-  final String initialNotes;
-
-  @override
-  State<_FinishAttendanceDialog> createState() =>
-      _FinishAttendanceDialogState();
-}
-
-class _FinishAttendanceDialogState extends State<_FinishAttendanceDialog> {
-  late final TextEditingController _cidController;
-  late final TextEditingController _notesController;
-
-  @override
-  void initState() {
-    super.initState();
-    _cidController = TextEditingController(text: widget.initialCid10);
-    _notesController = TextEditingController(text: widget.initialNotes);
-  }
-
-  @override
-  void dispose() {
-    _cidController.dispose();
-    _notesController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: const Text(
-        'Finalizar Atendimento',
-        style: AppTextStyles.sectionTitle,
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _cidController,
-            textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(
-              labelText: 'CID-10 (opcional)',
-              hintText: 'Ex: I10',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _notesController,
-            maxLines: 3,
-            decoration: InputDecoration(
-              labelText: 'Anotações do atendimento',
-              hintText: 'Paciente medicado e orientado...',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancelar'),
-        ),
-        ElevatedButton(
-          onPressed: () => Navigator.of(context).pop((
-            cid10: _cidController.text.trim(),
-            notes: _notesController.text.trim(),
-          )),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.verdeSaude,
-            foregroundColor: AppColors.branco,
-          ),
-          child: const Text('Concluir'),
-        ),
-      ],
     );
   }
 }

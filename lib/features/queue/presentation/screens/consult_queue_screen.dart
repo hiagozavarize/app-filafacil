@@ -13,8 +13,7 @@ import '../../domain/entities/queue_ticket.dart';
 import '../providers/queue_provider.dart';
 
 /// 08. `menu inicial - consultar fila` (Node `6:193` no Figma).
-/// Integrada a `/api/tickets/waiting`, `/api/tickets`, `/api/tickets/call-next`,
-/// `/api/tickets/{id}/call` e `/api/tickets/{id}/finish`.
+/// Consulta em tempo real os pacientes agendados na fila (`/api/tickets/waiting` e `/api/tickets`).
 class ConsultQueueScreen extends ConsumerStatefulWidget {
   const ConsultQueueScreen({super.key});
 
@@ -36,77 +35,6 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
     Future<void>.microtask(() {
       ref.read(queueProvider.notifier).loadQueue();
     });
-  }
-
-  Future<void> _handleCallNext() async {
-    final agent = ref.read(authProvider).agent;
-    final rooms = ref.read(queueProvider).rooms;
-    final roomName = rooms.isNotEmpty ? rooms.first.name : 'Consultorio 01';
-
-    final called = await ref
-        .read(queueProvider.notifier)
-        .callNext(roomName: roomName, doctorName: agent.name);
-
-    if (!mounted) return;
-    if (called != null) {
-      context.push('/patient-call');
-    } else {
-      final error = ref.read(queueProvider).errorMessage;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error ?? 'Nenhum paciente aguardando na fila.'),
-          backgroundColor: AppColors.vermelho,
-        ),
-      );
-    }
-  }
-
-  Future<void> _handleCardAction(QueueTicket ticket) async {
-    final notifier = ref.read(queueProvider.notifier);
-    final agent = ref.read(authProvider).agent;
-
-    if (ticket.status == QueueStatus.inAttendance) {
-      final ok = await notifier.finishAttendance(ticketId: ticket.id);
-      if (!mounted) return;
-      if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              ref.read(queueProvider).errorMessage ??
-                  'Erro ao finalizar atendimento.',
-            ),
-            backgroundColor: AppColors.vermelho,
-          ),
-        );
-      }
-      return;
-    }
-
-    if (ticket.status == QueueStatus.called) {
-      notifier.selectTicketForCall(ticket);
-      context.push('/patient-call');
-      return;
-    }
-
-    final called = await notifier.callTicket(
-      ticketId: ticket.id,
-      roomName: ticket.room,
-      doctorName: agent.name,
-    );
-    if (!mounted) return;
-    if (called != null) {
-      context.push('/patient-call');
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ref.read(queueProvider).errorMessage ??
-                'Erro ao chamar paciente no painel.',
-          ),
-          backgroundColor: AppColors.vermelho,
-        ),
-      );
-    }
   }
 
   @override
@@ -314,17 +242,9 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                               notifier.selectTicketForCall(ticket);
                               context.push('/patient-call');
                             },
-                            onActionPressed: () => _handleCardAction(ticket),
                           ),
                         ),
                       const SizedBox(height: 4),
-                      if (queueState.waitingCount > 0)
-                        FilaFacilButton(
-                          label: 'Chamar Próximo da Fila',
-                          variant: FilaFacilButtonVariant.success,
-                          isLoading: queueState.isActionLoading,
-                          onPressed: _handleCallNext,
-                        ),
                       FilaFacilButton(
                         label: 'Adicionar Paciente',
                         onPressed: () => context.push('/add-to-queue'),
@@ -382,17 +302,15 @@ class _QuickStatBadge extends StatelessWidget {
   }
 }
 
-/// Componente `card paciente fila` (`2:37` no Figma).
+/// Componente `card paciente fila` (`2:37` no Figma) — exibição de consulta/acompanhamento.
 class _PatientQueueCard extends StatelessWidget {
   const _PatientQueueCard({
     required this.ticket,
     required this.onTapCard,
-    required this.onActionPressed,
   });
 
   final QueueTicket ticket;
   final VoidCallback onTapCard;
-  final VoidCallback onActionPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -408,12 +326,6 @@ class _PatientQueueCard extends StatelessWidget {
         : isNext
         ? AppColors.azulUbs
         : AppColors.azulProfundo;
-
-    final actionLabel = isAttending
-        ? 'Concluir'
-        : isCalled
-        ? 'Atender'
-        : 'Chamar';
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -520,28 +432,23 @@ class _PatientQueueCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: onActionPressed,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isAttending
-                          ? AppColors.verdeSaude
-                          : AppColors.azulUbs,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      actionLabel,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Ver detalhes',
                       style: AppTextStyles.caption.copyWith(
-                        color: AppColors.branco,
+                        color: AppColors.azulUbs,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: AppColors.azulUbs,
+                    ),
+                  ],
                 ),
               ],
             ),

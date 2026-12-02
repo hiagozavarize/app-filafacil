@@ -14,8 +14,7 @@ O aplicativo já está configurado por padrão para consumir a API em produção
 
 - **Autenticação & Perfil:** `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/forgot-password`, `GET /api/users/profile`, `PUT /api/users/profile`, `PUT /api/users/change-password`
 - **Pacientes (CADSUS):** `GET /api/patients/search`, `POST /api/patients`
-- **Fila & Senhas (Prioridade Legal SUS):** `GET /api/tickets`, `GET /api/tickets/waiting`, `POST /api/tickets`, `POST /api/tickets/call-next`, `POST /api/tickets/{id}/call`, `POST /api/tickets/{id}/recall`, `POST /api/tickets/{id}/start`, `POST /api/tickets/{id}/finish`, `POST /api/tickets/{id}/absent`
-- **Salas & Painel TV:** `GET /api/rooms`, `GET /api/tv/current-call`, `GET /api/tv/upcoming`
+- **Fila & Agendamento SUS:** `GET /api/tickets`, `GET /api/tickets/waiting`, `POST /api/tickets`, `GET /api/rooms` *(o app mobile é focado no agendamento do lugar do paciente na fila e acompanhamento; a chamada no painel de TV e condução de consultório ocorrem no painel web da UBS)*
 - **Métricas & Relatórios:** `GET /api/stats/dashboard`, `GET /api/stats/reports`, `GET /api/stats/export`
 - **Histórico & Auditoria:** `GET /api/history`, `GET /api/history/{id}`, `GET /api/history/export`
 
