@@ -34,6 +34,7 @@ class DashboardStats extends Equatable {
     this.absentCount = 0,
     this.averageWaitTimeMinutes = 0,
     this.withinSusGoalPercentage = 0,
+    this.absenteeismRate,
     this.byPriority = const <String, int>{},
     this.bySpecialty = const <SpecialtyMetric>[],
     this.hourlyFlow = const <HourlyFlowPoint>[],
@@ -45,6 +46,7 @@ class DashboardStats extends Equatable {
   final int absentCount;
   final double averageWaitTimeMinutes;
   final double withinSusGoalPercentage;
+  final double? absenteeismRate;
   final Map<String, int> byPriority;
   final List<SpecialtyMetric> bySpecialty;
   final List<HourlyFlowPoint> hourlyFlow;
@@ -52,6 +54,7 @@ class DashboardStats extends Equatable {
   int get activeNowCount => waitingCount + inProgressCount;
 
   double get absenceRatePercentage {
+    if (absenteeismRate != null) return absenteeismRate!;
     final total = finishedCount + absentCount;
     if (total <= 0) return 0;
     return (absentCount / total) * 100;
@@ -63,29 +66,64 @@ class DashboardStats extends Equatable {
   }) {
     final r = reportJson ?? const <String, dynamic>{};
 
-    final waiting = (dashboardJson['waitingCount'] as num?)?.toInt() ?? 0;
-    final inProgress = (dashboardJson['inProgressCount'] as num?)?.toInt() ?? 0;
+    // "Na Fila Agora" (tempo real do dashboard, com fallback no relatório)
+    final waiting =
+        (dashboardJson['totalWaiting'] as num?)?.toInt() ??
+        (dashboardJson['waitingCount'] as num?)?.toInt() ??
+        (r['totalWaiting'] as num?)?.toInt() ??
+        0;
+
+    final inProgress =
+        (dashboardJson['totalInConsultation'] as num?)?.toInt() ??
+        (dashboardJson['inProgressCount'] as num?)?.toInt() ??
+        0;
+
+    // "Total Atendidos" no período selecionado (reports -> dashboard)
     final finished =
+        (r['totalAttended'] as num?)?.toInt() ??
         (r['totalServed'] as num?)?.toInt() ??
         (r['finishedCount'] as num?)?.toInt() ??
         (r['totalFinished'] as num?)?.toInt() ??
+        (dashboardJson['totalAttendedToday'] as num?)?.toInt() ??
         (dashboardJson['finishedTodayCount'] as num?)?.toInt() ??
         0;
+
+    // "Ausentes" no período selecionado
     final absent =
+        (r['totalAbsent'] as num?)?.toInt() ??
         (r['absentCount'] as num?)?.toInt() ??
+        (dashboardJson['totalAbsentToday'] as num?)?.toInt() ??
         (dashboardJson['absentCount'] as num?)?.toInt() ??
         0;
+
+    // "Espera Média" em minutos
     final avgWait =
+        (r['averageWaitMinutes'] as num?)?.toDouble() ??
         (r['averageWaitTimeMinutes'] as num?)?.toDouble() ??
+        (dashboardJson['averageWaitMinutes'] as num?)?.toDouble() ??
         (dashboardJson['averageWaitTimeMinutes'] as num?)?.toDouble() ??
         0;
+
+    // Taxa de absenteísmo vinda da API
+    final absRate =
+        (r['absenteeismRate'] as num?)?.toDouble() ??
+        (dashboardJson['absenteeismRate'] as num?)?.toDouble();
+
+    // Pontualidade / Meta SUS (<= 20 min)
     final susGoal =
         (r['withinSusGoalPercentage'] as num?)?.toDouble() ??
+        (r['punctualityPercent'] as num?)?.toDouble() ??
         (dashboardJson['withinSusGoalPercentage'] as num?)?.toDouble() ??
-        0;
+        (dashboardJson['punctualityPercent'] as num?)?.toDouble() ??
+        ((r['targetMet'] == true || dashboardJson['isSusTargetMet'] == true) &&
+                finished > 0
+            ? 100.0
+            : 0.0);
 
     final rawByPriority =
-        r['byPriority'] ?? dashboardJson['byPriority'] ?? const <String, dynamic>{};
+        r['byPriority'] ??
+        dashboardJson['byPriority'] ??
+        const <String, dynamic>{};
     final byPriority = <String, int>{};
     if (rawByPriority is Map) {
       for (final entry in rawByPriority.entries) {
@@ -100,7 +138,11 @@ class DashboardStats extends Equatable {
       r['bySpecialty'] ?? dashboardJson['bySpecialty'],
     );
     final hourlyFlow = _parseHourly(
-      r['hourlyFlow'] ?? r['byHour'] ?? dashboardJson['hourlyFlow'],
+      r['hourlyDistribution'] ??
+          r['hourlyFlow'] ??
+          r['byHour'] ??
+          dashboardJson['hourlyDistribution'] ??
+          dashboardJson['hourlyFlow'],
     );
 
     return DashboardStats(
@@ -110,6 +152,7 @@ class DashboardStats extends Equatable {
       absentCount: absent,
       averageWaitTimeMinutes: avgWait,
       withinSusGoalPercentage: susGoal,
+      absenteeismRate: absRate,
       byPriority: byPriority,
       bySpecialty: bySpecialty,
       hourlyFlow: hourlyFlow,
@@ -117,36 +160,51 @@ class DashboardStats extends Equatable {
   }
 
   static List<SpecialtyMetric> _parseSpecialties(dynamic raw) {
-    final counts = <String, int>{};
+    final items = <({String name, int count, double? pct})>[];
     if (raw is Map) {
       for (final entry in raw.entries) {
         if (entry.value is num) {
-          counts[entry.key.toString()] = (entry.value as num).toInt();
+          items.add((
+            name: entry.key.toString(),
+            count: (entry.value as num).toInt(),
+            pct: null,
+          ));
         }
       }
     } else if (raw is List) {
       for (final item in raw.whereType<Map>()) {
         final name =
             (item['specialty'] ?? item['name'] ?? '').toString().trim();
-        final count = (item['count'] ?? item['total'] ?? 0) as num;
+        final rawCount = item['count'] ?? item['total'] ?? 0;
+        final count = rawCount is num ? rawCount.toInt() : 0;
+        final rawPct = item['percentage'];
+        final pct = rawPct is num ? rawPct.toDouble() / 100.0 : null;
         if (name.isNotEmpty) {
-          counts[name] = count.toInt();
+          items.add((name: name, count: count, pct: pct));
         }
       }
     }
-    if (counts.isEmpty) return const <SpecialtyMetric>[];
-    final total = counts.values.fold<int>(0, (a, b) => a + b);
-    final entries = counts.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return entries
+    if (items.isEmpty) return const <SpecialtyMetric>[];
+    final total = items.fold<int>(0, (sum, e) => sum + e.count);
+    items.sort((a, b) => b.count.compareTo(a.count));
+    return items
         .map(
           (e) => SpecialtyMetric(
-            name: e.key,
-            count: e.value,
-            fraction: total > 0 ? e.value / total : 0,
+            name: e.name,
+            count: e.count,
+            fraction: e.pct ?? (total > 0 ? e.count / total : 0),
           ),
         )
         .toList();
+  }
+
+  static String _shortHourLabel(String rawHour) {
+    final trimmed = rawHour.trim();
+    final colonMatch = RegExp(r'^(\d{1,2}):\d{2}$').firstMatch(trimmed);
+    if (colonMatch != null) {
+      return '${colonMatch.group(1)!.padLeft(2, '0')}h';
+    }
+    return trimmed;
   }
 
   static List<HourlyFlowPoint> _parseHourly(dynamic raw) {
@@ -156,7 +214,7 @@ class DashboardStats extends Equatable {
         if (entry.value is num) {
           points.add(
             HourlyFlowPoint(
-              hour: entry.key.toString(),
+              hour: _shortHourLabel(entry.key.toString()),
               count: (entry.value as num).toInt(),
             ),
           );
@@ -165,9 +223,12 @@ class DashboardStats extends Equatable {
     } else if (raw is List) {
       for (final item in raw.whereType<Map>()) {
         final hour = (item['hour'] ?? item['label'] ?? '').toString();
-        final count = (item['count'] ?? item['total'] ?? 0) as num;
+        final rawCount = item['count'] ?? item['total'] ?? 0;
+        final count = rawCount is num ? rawCount.toInt() : 0;
         if (hour.isNotEmpty) {
-          points.add(HourlyFlowPoint(hour: hour, count: count.toInt()));
+          points.add(
+            HourlyFlowPoint(hour: _shortHourLabel(hour), count: count),
+          );
         }
       }
     }
@@ -213,9 +274,9 @@ class DashboardStats extends Equatable {
     absentCount,
     averageWaitTimeMinutes,
     withinSusGoalPercentage,
+    absenteeismRate,
     byPriority,
     bySpecialty,
     hourlyFlow,
   ];
 }
-

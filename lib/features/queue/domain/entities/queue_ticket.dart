@@ -91,6 +91,7 @@ enum QueueStatus {
       'NEXT' || 'PRÓXIMO' || 'PROXIMO' => QueueStatus.next,
       'AGUARDANDO' || 'TRIAGEM' || 'WAITING' => QueueStatus.waiting,
       'FINALIZADO' ||
+      'ATENDIDO' ||
       'FINISHED' ||
       'COMPLETED' ||
       'CONCLUÍDO' ||
@@ -317,6 +318,7 @@ class QueueTicket extends Equatable {
 
     final rawDoctor =
         (json['professional'] as String?)?.trim() ??
+        (json['doctor'] as String?)?.trim() ??
         (json['doctorName'] as String?)?.trim() ??
         (json['doctor_name'] as String?)?.trim();
     final doctorName = (rawDoctor != null && rawDoctor.isNotEmpty)
@@ -331,9 +333,13 @@ class QueueTicket extends Equatable {
 
     final displayDate = scheduledAt ?? createdAt ?? DateTime.now();
     final scheduledDate =
-        (json['scheduled_date'] as String?) ?? _formatShortDate(displayDate);
+        (json['scheduled_date'] as String?) ??
+        (json['date'] as String?) ??
+        _formatShortDate(displayDate);
     final scheduledTime =
-        (json['scheduled_time'] as String?) ?? _formatTime(displayDate);
+        (json['scheduled_time'] as String?) ??
+        (json['time'] as String?) ??
+        _formatTime(displayDate);
 
     final patientMap = json['patient'] as Map<String, dynamic>?;
     final rawBirthDate =
@@ -357,6 +363,7 @@ class QueueTicket extends Equatable {
       protocol: protocol,
       patientName:
           (json['patientName'] as String?) ??
+          (json['name'] as String?) ??
           (json['patient_name'] as String?) ??
           'Paciente',
       cpf: (json['cpf'] as String?) ?? '',

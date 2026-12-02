@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../../queue/presentation/providers/queue_provider.dart';
 import '../../data/repositories/stats_repository.dart';
 import '../../domain/entities/dashboard_stats.dart';
 
@@ -61,7 +62,12 @@ class StatsNotifier extends Notifier<StatsState> {
       clearError: true,
     );
     try {
-      final data = await _repository.getStats(period: targetPeriod.apiValue);
+      // Sincroniza simultaneamente os indicadores de estatísticas e a fila ativa
+      final results = await Future.wait<dynamic>(<Future<dynamic>>[
+        _repository.getStats(period: targetPeriod.apiValue),
+        ref.read(queueProvider.notifier).loadQueue(silent: true),
+      ]);
+      final data = results[0] as DashboardStats;
       state = state.copyWith(
         stats: data,
         isLoading: false,
@@ -76,7 +82,10 @@ class StatsNotifier extends Notifier<StatsState> {
   Future<String?> exportCsv() async {
     state = state.copyWith(isExporting: true, clearError: true);
     try {
-      final csv = await _repository.exportReport(format: 'csv');
+      final csv = await _repository.exportReport(
+        format: 'csv',
+        period: state.period.apiValue,
+      );
       state = state.copyWith(isExporting: false);
       return csv;
     } catch (e) {
@@ -90,4 +99,3 @@ class StatsNotifier extends Notifier<StatsState> {
 final statsProvider = NotifierProvider<StatsNotifier, StatsState>(
   StatsNotifier.new,
 );
-

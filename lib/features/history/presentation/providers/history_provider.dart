@@ -70,8 +70,8 @@ class HistoryNotifier extends Notifier<HistoryState> {
     final nextFilter = filter ?? state.selectedFilter;
     final nextSearch = search ?? state.searchQuery;
     final apiStatus = switch (nextFilter) {
-      'Concluídos' => 'FINISHED',
-      'Ausentes' => 'ABSENT',
+      'Concluídos' => 'ATENDIDO',
+      'Ausentes' => 'AUSENTE',
       _ => null,
     };
 

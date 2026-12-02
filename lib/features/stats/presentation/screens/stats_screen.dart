@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -82,6 +84,19 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final statsState = ref.watch(statsProvider);
     final statsNotifier = ref.read(statsProvider.notifier);
     final stats = statsState.stats;
+
+    // Garante que senhas chamadas/aguardando recém-sincronizadas apareçam em "Na Fila Agora"
+    final liveInAttendance = math.max(
+      stats.inProgressCount,
+      queueState.inAttendanceCount,
+    );
+    final liveActiveNow = math.max(
+      stats.activeNowCount,
+      queueState.waitingCount + queueState.inAttendanceCount,
+    );
+    final liveFinished = statsState.period == StatsPeriod.today
+        ? math.max(stats.finishedCount, queueState.completedCount)
+        : stats.finishedCount;
 
     final breakdown = _buildBreakdown(stats);
     const barColors = <Color>[
@@ -225,9 +240,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             Expanded(
                               child: _KpiMetricCard(
                                 title: 'Total Atendidos',
-                                value: '${stats.finishedCount}',
+                                value: '$liveFinished',
                                 subtitle:
-                                    'Meta SUS: ${stats.withinSusGoalPercentage.toStringAsFixed(1)}%',
+                                    'Meta SUS: ${stats.withinSusGoalPercentage.toStringAsFixed(0)}%',
                                 valueColor: AppColors.azulUbs,
                                 subtitleColor: AppColors.verdeSucesso,
                               ),
@@ -236,9 +251,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             Expanded(
                               child: _KpiMetricCard(
                                 title: 'Na Fila Agora',
-                                value: '${stats.activeNowCount}',
-                                subtitle:
-                                    '${stats.inProgressCount} em atendimento',
+                                value: '$liveActiveNow',
+                                subtitle: '$liveInAttendance em atendimento',
                                 valueColor: AppColors.azulProfundo,
                                 subtitleColor: AppColors.azulUbs,
                               ),
@@ -312,20 +326,35 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                             color: AppColors.branco,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: stats.hourlyFlow.take(7).map((point) {
-                              final barHeight =
-                                  16.0 + (point.count / maxHourly) * 76.0;
-                              final isPeak = point.count >= maxHourly * 0.85;
-                              return _HourlyBar(
-                                hour: point.hour,
-                                count: point.count,
-                                height: barHeight,
-                                isPeak: isPeak,
-                              );
-                            }).toList(),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 290),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: stats.hourlyFlow.map((point) {
+                                  final barHeight = point.count == 0
+                                      ? 10.0
+                                      : 16.0 + (point.count / maxHourly) * 76.0;
+                                  final isPeak =
+                                      point.count > 0 &&
+                                      point.count >= maxHourly * 0.85;
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    child: _HourlyBar(
+                                      hour: point.hour,
+                                      count: point.count,
+                                      height: barHeight,
+                                      isPeak: isPeak,
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
                           ),
                         )
                       else

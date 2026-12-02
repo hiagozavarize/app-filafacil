@@ -184,12 +184,60 @@ void main() {
       expect(stats.finishedCount, 18);
       expect(stats.withinSusGoalPercentage, 92.5);
       expect(stats.byPriority['PREFERENCIAL_80'], 1);
+
+      // Valida o formato real retornado pelo StatsService do backend em produção
+      final realProdStats = DashboardStats.fromApi(
+        dashboardJson: const <String, dynamic>{
+          'totalWaiting': 6,
+          'totalAttendedToday': 24,
+          'totalAbsentToday': 2,
+          'totalInConsultation': 3,
+          'averageWaitMinutes': 12,
+          'isSusTargetMet': true,
+          'absenteeismRate': 6.3,
+          'punctualityPercent': 94,
+          'byPriority': <String, dynamic>{
+            'URGENTE': 1,
+            'PREFERENCIAL': 2,
+            'NORMAL': 3,
+          },
+        },
+        reportJson: const <String, dynamic>{
+          'period': 'today',
+          'totalAttended': 24,
+          'totalWaiting': 6,
+          'totalAbsent': 2,
+          'averageWaitMinutes': 12,
+          'targetMet': true,
+          'absenteeismRate': 7.7,
+          'bySpecialty': <Map<String, dynamic>>[
+            {'specialty': 'Clínico Geral', 'count': 15, 'percentage': 62.5},
+            {'specialty': 'Pediatria', 'count': 9, 'percentage': 37.5},
+          ],
+          'hourlyDistribution': <Map<String, dynamic>>[
+            {'hour': '08:00', 'count': 10},
+            {'hour': '14:00', 'count': 14},
+          ],
+        },
+      );
+
+      expect(realProdStats.waitingCount, 6);
+      expect(realProdStats.inProgressCount, 3);
+      expect(realProdStats.activeNowCount, 9);
+      expect(realProdStats.finishedCount, 24);
+      expect(realProdStats.absentCount, 2);
+      expect(realProdStats.averageWaitTimeMinutes, 12);
+      expect(realProdStats.withinSusGoalPercentage, 94);
+      expect(realProdStats.absenceRatePercentage, 7.7);
+      expect(realProdStats.bySpecialty.first.name, 'Clínico Geral');
+      expect(realProdStats.hourlyFlow.first.hour, '08h');
     },
   );
 
   test('StatsNotifier e HistoryNotifier carregam dados da API', () async {
     final container = ProviderContainer(
       overrides: [
+        queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
         statsRepositoryProvider.overrideWithValue(MockStatsRepository()),
         historyRepositoryProvider.overrideWithValue(MockHistoryRepository()),
       ],

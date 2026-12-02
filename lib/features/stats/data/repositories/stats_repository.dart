@@ -8,7 +8,7 @@ import '../../domain/entities/dashboard_stats.dart';
 abstract interface class IStatsRepository {
   Future<DashboardStats> getStats({String period = 'today'});
 
-  Future<String> exportReport({String format = 'csv'});
+  Future<String> exportReport({String format = 'csv', String period = 'today'});
 }
 
 /// Implementação remota conectada a `/api/stats/dashboard`, `/api/stats/reports` e `/api/stats/export`.
@@ -19,16 +19,19 @@ class RemoteStatsRepository implements IStatsRepository {
 
   @override
   Future<DashboardStats> getStats({String period = 'today'}) async {
-    final dashboardJson = await _apiClient.get(ApiEndpoints.statsDashboard);
-    Map<String, dynamic>? reportJson;
-    try {
-      reportJson = await _apiClient.get(
-        ApiEndpoints.statsReports,
-        queryParameters: <String, dynamic>{'period': period},
-      );
-    } catch (_) {
-      // Se /api/stats/reports falhar, mantém os dados do dashboard.
-    }
+    final results = await Future.wait<Map<String, dynamic>?>(<Future<Map<String, dynamic>?>>[
+      _apiClient.get(ApiEndpoints.statsDashboard),
+      _apiClient
+          .get(
+            ApiEndpoints.statsReports,
+            queryParameters: <String, dynamic>{'period': period},
+          )
+          .then<Map<String, dynamic>?>((value) => value)
+          .catchError((_) => null),
+    ]);
+
+    final dashboardJson = results[0] ?? const <String, dynamic>{};
+    final reportJson = results[1];
 
     return DashboardStats.fromApi(
       dashboardJson: dashboardJson,
@@ -37,10 +40,16 @@ class RemoteStatsRepository implements IStatsRepository {
   }
 
   @override
-  Future<String> exportReport({String format = 'csv'}) async {
+  Future<String> exportReport({
+    String format = 'csv',
+    String period = 'today',
+  }) async {
     return _apiClient.getText(
       ApiEndpoints.statsExport,
-      queryParameters: <String, dynamic>{'format': format},
+      queryParameters: <String, dynamic>{
+        'format': format,
+        'period': period,
+      },
     );
   }
 }
@@ -53,8 +62,11 @@ class MockStatsRepository implements IStatsRepository {
   }
 
   @override
-  Future<String> exportReport({String format = 'csv'}) async {
-    return 'periodo,atendidos,ausentes,espera_media_min\n$format,18,1,14.5';
+  Future<String> exportReport({
+    String format = 'csv',
+    String period = 'today',
+  }) async {
+    return 'periodo,atendidos,ausentes,espera_media_min\n$period,18,1,14.5';
   }
 }
 
@@ -64,4 +76,3 @@ final statsRepositoryProvider = Provider<IStatsRepository>((ref) {
   }
   return RemoteStatsRepository(ref.watch(apiClientProvider));
 });
-
