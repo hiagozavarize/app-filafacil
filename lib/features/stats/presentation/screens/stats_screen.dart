@@ -34,19 +34,113 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   }
 
   Future<void> _handleExport() async {
-    final csv = await ref.read(statsProvider.notifier).exportCsv();
+    final chosenFormat = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.branco,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.azulClaro.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Exportar Relatório',
+                  style: AppTextStyles.sectionTitle,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Escolha o formato do arquivo para baixar:',
+                  style: AppTextStyles.caption,
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: const Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: AppColors.vermelho,
+                  ),
+                  title: const Text(
+                    'Relatório em PDF (.pdf)',
+                    style: AppTextStyles.bodyMedium,
+                  ),
+                  subtitle: Text(
+                    'Documento completo com indicadores e fluxo horário',
+                    style: AppTextStyles.caption,
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop('pdf'),
+                ),
+                const SizedBox(height: 6),
+                ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: const Icon(
+                    Icons.table_chart_rounded,
+                    color: AppColors.verdeSaude,
+                  ),
+                  title: const Text(
+                    'Planilha CSV (.csv)',
+                    style: AppTextStyles.bodyMedium,
+                  ),
+                  subtitle: Text(
+                    'Compatível com Excel e Google Planilhas',
+                    style: AppTextStyles.caption,
+                  ),
+                  onTap: () => Navigator.of(sheetContext).pop('csv'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (chosenFormat == null || !mounted) return;
+
+    final downloaded = await ref
+        .read(statsProvider.notifier)
+        .downloadReport(format: chosenFormat);
     if (!mounted) return;
-    if (csv != null) {
-      final lineCount = csv
-          .split('\n')
-          .where((l) => l.trim().isNotEmpty)
-          .length;
+
+    if (downloaded != null) {
+      final result = downloaded.result;
+      final message = result.savedDirectly
+          ? 'Arquivo salvo em ${result.savedLocation}'
+          : 'Relatório ${result.fileName} gerado com sucesso!';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Relatório CSV gerado pela API ($lineCount linha(s) exportadas)!',
-          ),
+          content: Text(message),
           backgroundColor: AppColors.verdeSaude,
+          duration: const Duration(seconds: 5),
+          action: result.savedDirectly
+              ? SnackBarAction(
+                  label: 'Compartilhar',
+                  textColor: AppColors.branco,
+                  onPressed: () {
+                    ref
+                        .read(statsProvider.notifier)
+                        .shareDownloadedReport(downloaded);
+                  },
+                )
+              : null,
         ),
       );
     } else {
@@ -366,7 +460,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                           ),
                         ),
                       FilaFacilButton(
-                        label: 'Exportar Relatório (CSV)',
+                        label: 'Exportar Relatório',
                         isLoading: statsState.isExporting,
                         onPressed: _handleExport,
                       ),

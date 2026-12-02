@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../../../core/services/file_export_service.dart';
 import '../../../queue/domain/entities/queue_ticket.dart';
 import '../../data/repositories/history_repository.dart';
 
@@ -60,11 +63,19 @@ class HistoryState {
   }
 }
 
+class ExportedHistoryFile {
+  const ExportedHistoryFile({required this.bytes, required this.result});
+
+  final Uint8List bytes;
+  final ExportedFileResult result;
+}
+
 class HistoryNotifier extends Notifier<HistoryState> {
   @override
   HistoryState build() => const HistoryState();
 
   IHistoryRepository get _repository => ref.read(historyRepositoryProvider);
+  IFileExportService get _fileExporter => ref.read(fileExportServiceProvider);
 
   Future<void> loadHistory({String? filter, String? search}) async {
     final nextFilter = filter ?? state.selectedFilter;
@@ -114,17 +125,42 @@ class HistoryNotifier extends Notifier<HistoryState> {
     }
   }
 
-  Future<String?> exportCsv() async {
+  Future<ExportedHistoryFile?> exportCsv() async {
     state = state.copyWith(isExporting: true, clearError: true);
     try {
-      final csv = await _repository.exportHistoryCsv();
+      final bytes = await _repository.exportHistoryCsvBytes();
+      if (bytes.isEmpty) {
+        state = state.copyWith(
+          isExporting: false,
+          errorMessage: 'O servidor retornou um CSV vazio.',
+        );
+        return null;
+      }
+
+      final dateTag = DateTime.now().toIso8601String().substring(0, 10);
+      final fileName = 'filafacil-historico-$dateTag.csv';
+      final result = await _fileExporter.exportBytes(
+        bytes: bytes,
+        fileName: fileName,
+        mimeType: 'text/csv',
+      );
       state = state.copyWith(isExporting: false);
-      return csv;
+      return ExportedHistoryFile(bytes: bytes, result: result);
     } catch (e) {
       final msg = e is AppException ? e.message : e.toString();
       state = state.copyWith(isExporting: false, errorMessage: msg);
       return null;
     }
+  }
+
+  Future<void> shareExportedHistory(ExportedHistoryFile exported) async {
+    await _fileExporter.shareFile(
+      bytes: exported.bytes,
+      fileName: exported.result.fileName,
+      mimeType: exported.result.mimeType,
+      localFilePath: exported.result.localFilePath,
+      subject: 'Histórico de Atendimentos FilaFácil UBS',
+    );
   }
 }
 

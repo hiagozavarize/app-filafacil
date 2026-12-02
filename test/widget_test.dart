@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:filafacil_ubs/core/services/file_export_service.dart';
 import 'package:filafacil_ubs/core/utils/input_formatters.dart';
 import 'package:filafacil_ubs/core/widgets/ubs_select_field.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
@@ -16,11 +19,45 @@ import 'package:filafacil_ubs/features/queue/presentation/screens/patient_call_s
 import 'package:filafacil_ubs/features/stats/data/repositories/stats_repository.dart';
 import 'package:filafacil_ubs/features/stats/domain/entities/dashboard_stats.dart';
 import 'package:filafacil_ubs/features/stats/presentation/providers/stats_provider.dart';
+import 'package:filafacil_ubs/features/stats/presentation/screens/stats_screen.dart';
 import 'package:filafacil_ubs/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+
+class _FakeFileExportService implements IFileExportService {
+  String? lastFileName;
+  String? lastMimeType;
+  Uint8List? lastBytes;
+
+  @override
+  Future<ExportedFileResult> exportBytes({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+  }) async {
+    lastBytes = bytes;
+    lastFileName = fileName;
+    lastMimeType = mimeType;
+    return ExportedFileResult(
+      fileName: fileName,
+      savedLocation: 'Download/$fileName',
+      mimeType: mimeType,
+      localFilePath: '/tmp/$fileName',
+      savedDirectly: true,
+    );
+  }
+
+  @override
+  Future<void> shareFile({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? localFilePath,
+    String? subject,
+  }) async {}
+}
 
 void main() {
   testWidgets(
@@ -476,6 +513,41 @@ void main() {
         find.text('UBS Cafeteira (Maria das Graças Viana)'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'StatsScreen permite escolher PDF ou CSV e gera arquivo para download',
+    (WidgetTester tester) async {
+      final fakeExporter = _FakeFileExportService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+            queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+            statsRepositoryProvider.overrideWithValue(MockStatsRepository()),
+            fileExportServiceProvider.overrideWithValue(fakeExporter),
+          ],
+          child: const MaterialApp(home: StatsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Exportar Relatório'));
+      await tester.tap(find.text('Exportar Relatório'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Relatório em PDF (.pdf)'), findsOneWidget);
+      expect(find.text('Planilha CSV (.csv)'), findsOneWidget);
+
+      await tester.tap(find.text('Relatório em PDF (.pdf)'));
+      await tester.pumpAndSettle();
+
+      expect(fakeExporter.lastMimeType, 'application/pdf');
+      expect(fakeExporter.lastFileName, endsWith('.pdf'));
+      expect(fakeExporter.lastBytes, isNotEmpty);
+      expect(find.textContaining('Arquivo salvo em Download/'), findsOneWidget);
     },
   );
 }

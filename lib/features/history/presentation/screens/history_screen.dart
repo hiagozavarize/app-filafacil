@@ -87,19 +87,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   Future<void> _handleExportCsv() async {
-    final csv = await ref.read(historyProvider.notifier).exportCsv();
+    final exported = await ref.read(historyProvider.notifier).exportCsv();
     if (!mounted) return;
-    if (csv != null) {
-      final lineCount = csv
-          .split('\n')
-          .where((l) => l.trim().isNotEmpty)
-          .length;
+    if (exported != null) {
+      final result = exported.result;
+      final message = result.savedDirectly
+          ? 'Arquivo salvo em ${result.savedLocation}'
+          : 'Histórico ${result.fileName} exportado com sucesso!';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Histórico CSV exportado pela API ($lineCount linha(s))!',
-          ),
+          content: Text(message),
           backgroundColor: AppColors.verdeSaude,
+          duration: const Duration(seconds: 5),
+          action: result.savedDirectly
+              ? SnackBarAction(
+                  label: 'Compartilhar',
+                  textColor: AppColors.branco,
+                  onPressed: () {
+                    ref
+                        .read(historyProvider.notifier)
+                        .shareExportedHistory(exported);
+                  },
+                )
+              : null,
         ),
       );
     } else {

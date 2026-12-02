@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/env_config.dart';
@@ -8,7 +11,10 @@ import '../../domain/entities/dashboard_stats.dart';
 abstract interface class IStatsRepository {
   Future<DashboardStats> getStats({String period = 'today'});
 
-  Future<String> exportReport({String format = 'csv', String period = 'today'});
+  Future<Uint8List> exportReportBytes({
+    String format = 'pdf',
+    String period = 'today',
+  });
 }
 
 /// Implementação remota conectada a `/api/stats/dashboard`, `/api/stats/reports` e `/api/stats/export`.
@@ -40,11 +46,11 @@ class RemoteStatsRepository implements IStatsRepository {
   }
 
   @override
-  Future<String> exportReport({
-    String format = 'csv',
+  Future<Uint8List> exportReportBytes({
+    String format = 'pdf',
     String period = 'today',
   }) async {
-    return _apiClient.getText(
+    return _apiClient.getBytes(
       ApiEndpoints.statsExport,
       queryParameters: <String, dynamic>{
         'format': format,
@@ -62,11 +68,22 @@ class MockStatsRepository implements IStatsRepository {
   }
 
   @override
-  Future<String> exportReport({
-    String format = 'csv',
+  Future<Uint8List> exportReportBytes({
+    String format = 'pdf',
     String period = 'today',
   }) async {
-    return 'periodo,atendidos,ausentes,espera_media_min\n$period,18,1,14.5';
+    if (format == 'pdf') {
+      return Uint8List.fromList(
+        utf8.encode(
+          '%PDF-1.4\n% FilaFacil UBS Mock Report ($period)\n%%EOF\n',
+        ),
+      );
+    }
+    return Uint8List.fromList(
+      utf8.encode(
+        '\uFEFF"Especialidade";"Qtd. Atendimentos";"Percentual (%)"\r\n"Clínico Geral";"18";"100%"',
+      ),
+    );
   }
 }
 

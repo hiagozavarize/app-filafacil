@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
@@ -31,7 +33,9 @@ class ApiClient {
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
-          options.headers['Accept'] = options.responseType == ResponseType.plain
+          options.headers['Accept'] =
+              (options.responseType == ResponseType.plain ||
+                  options.responseType == ResponseType.bytes)
               ? '*/*'
               : 'application/json';
           if (options.data != null) {
@@ -121,6 +125,24 @@ class ApiClient {
         options: Options(responseType: ResponseType.plain),
       );
       return response.data ?? '';
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
+  Future<Uint8List> getBytes(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        path,
+        queryParameters: _cleanQuery(queryParameters),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final raw = response.data;
+      if (raw == null) return Uint8List(0);
+      return Uint8List.fromList(raw);
     } on DioException catch (e) {
       throw _mapDioException(e);
     }

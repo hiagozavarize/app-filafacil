@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/config/env_config.dart';
@@ -16,7 +19,7 @@ abstract interface class IHistoryRepository {
 
   Future<QueueTicket> getHistoryAuditById(String id);
 
-  Future<String> exportHistoryCsv();
+  Future<Uint8List> exportHistoryCsvBytes();
 }
 
 /// Implementação remota conectada a `/api/history`, `/api/history/{id}` e `/api/history/export`.
@@ -60,8 +63,8 @@ class RemoteHistoryRepository implements IHistoryRepository {
   }
 
   @override
-  Future<String> exportHistoryCsv() async {
-    return _apiClient.getText(ApiEndpoints.historyExport);
+  Future<Uint8List> exportHistoryCsvBytes() async {
+    return _apiClient.getBytes(ApiEndpoints.historyExport);
   }
 }
 
@@ -163,8 +166,12 @@ class MockHistoryRepository implements IHistoryRepository {
   }
 
   @override
-  Future<String> exportHistoryCsv() async {
-    return 'codigo,paciente,status,especialidade\nNOR-001,Hiago Zavarize,FINISHED,Clínica Geral';
+  Future<Uint8List> exportHistoryCsvBytes() async {
+    return Uint8List.fromList(
+      utf8.encode(
+        '\uFEFF"Senha";"Paciente";"Status";"Especialidade"\r\n"NOR-001";"Hiago Zavarize";"Atendido";"Clínica Geral"',
+      ),
+    );
   }
 }
 
