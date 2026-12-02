@@ -1,4 +1,5 @@
 import 'package:filafacil_ubs/core/utils/input_formatters.dart';
+import 'package:filafacil_ubs/core/widgets/ubs_select_field.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
 import 'package:filafacil_ubs/features/auth/domain/entities/health_agent.dart';
 import 'package:filafacil_ubs/features/auth/presentation/providers/auth_provider.dart';
@@ -9,6 +10,7 @@ import 'package:filafacil_ubs/features/home/presentation/screens/home_screen.dar
 import 'package:filafacil_ubs/features/queue/data/repositories/queue_repository.dart';
 import 'package:filafacil_ubs/features/queue/domain/entities/queue_ticket.dart';
 import 'package:filafacil_ubs/features/queue/presentation/providers/queue_provider.dart';
+import 'package:filafacil_ubs/features/queue/presentation/screens/add_to_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/consult_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/patient_call_screen.dart';
 import 'package:filafacil_ubs/features/stats/data/repositories/stats_repository.dart';
@@ -425,6 +427,55 @@ void main() {
       expect(mockAuthRepo.lastRememberMe, isFalse);
       expect(await mockAuthRepo.hasSavedToken(), isFalse);
       expect(find.text('Home'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AddToQueueScreen lista todas as UBS mapeadas de Imperatriz no campo Local com busca',
+    (WidgetTester tester) async {
+      expect(kDefaultUbsUnits.length, greaterThanOrEqualTo(40));
+      expect(
+        kDefaultUbsUnits,
+        containsAll(<String>[
+          'UBS Cafeteira (Maria das Graças Viana)',
+          'UBS Vila Lobão',
+          'UBS Três Poderes',
+          'UBS Lagoa Verde (Zona Rural)',
+        ]),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+            queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          ],
+          child: const MaterialApp(home: AddToQueueScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('ubs_select_tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ubs_select_tap')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Selecionar UBS — Imperatriz (MA)'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('ubs_search_input')),
+        'Cafeteira',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('UBS Cafeteira (Maria das Graças Viana)'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('UBS Cafeteira (Maria das Graças Viana)'),
+        findsOneWidget,
+      );
     },
   );
 }

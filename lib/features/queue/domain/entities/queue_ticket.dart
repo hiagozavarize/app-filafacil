@@ -425,6 +425,7 @@ class QueueTicket extends Equatable {
         'specialCondition': priority.specialConditionValue,
       if (specialty.trim().isNotEmpty) 'service': specialty.trim(),
       if (specialty.trim().isNotEmpty) 'specialty': specialty.trim(),
+      if (ubsName.trim().isNotEmpty) 'unitName': ubsName.trim(),
       if (room.trim().isNotEmpty) 'room': room.trim(),
       if (scheduledDateIso != null && scheduledDateIso!.isNotEmpty)
         'scheduledDate': scheduledDateIso,
