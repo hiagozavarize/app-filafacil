@@ -22,6 +22,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   late final TextEditingController _loginController;
   late final TextEditingController _passwordController;
+  bool _obscurePassword = true;
+  bool _rememberMe = true;
 
   @override
   void initState() {
@@ -48,6 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         .login(
           login: _loginController.text,
           password: _passwordController.text,
+          rememberMe: _rememberMe,
         );
     if (!mounted) return;
     if (success) {
@@ -126,9 +129,80 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: 'Senha:',
                   hintText: '••••••••••••',
                   controller: _passwordController,
-                  obscureText: true,
+                  obscureText: _obscurePassword,
+                  suffixIcon: IconButton(
+                    key: const Key('toggle_password_visibility'),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: _obscurePassword
+                        ? 'Mostrar senha'
+                        : 'Ocultar senha',
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                      color: AppColors.azulUbs,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 240,
+                  child: InkWell(
+                    key: const Key('remember_me_toggle'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: authState.isLoading
+                        ? null
+                        : () => setState(() => _rememberMe = !_rememberMe),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _rememberMe,
+                              onChanged: authState.isLoading
+                                  ? null
+                                  : (value) => setState(
+                                        () => _rememberMe = value ?? false,
+                                      ),
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              fillColor: WidgetStateProperty.resolveWith(
+                                (states) =>
+                                    states.contains(WidgetState.selected)
+                                    ? AppColors.verdeSaude
+                                    : AppColors.cinzaClaro,
+                              ),
+                              checkColor: AppColors.branco,
+                              side: const BorderSide(
+                                color: AppColors.cinzaClaro,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Manter-se conectado',
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.branco,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
                 TextButton(
                   onPressed: authState.isLoading
                       ? null
@@ -142,7 +216,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,

@@ -47,7 +47,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       body: SafeArea(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => _navigateTo('/login'),
+          onTap: () {
+            final isAuth = ref.read(authProvider).isAuthenticated;
+            _navigateTo(isAuth ? '/home' : '/login');
+          },
           child: Center(
             child: Image.asset(
               'assets/images/logo_filafacil_vertical.png',

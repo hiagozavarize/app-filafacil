@@ -2,6 +2,7 @@ import 'package:filafacil_ubs/core/utils/input_formatters.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
 import 'package:filafacil_ubs/features/auth/domain/entities/health_agent.dart';
 import 'package:filafacil_ubs/features/auth/presentation/providers/auth_provider.dart';
+import 'package:filafacil_ubs/features/auth/presentation/screens/login_screen.dart';
 import 'package:filafacil_ubs/features/history/data/repositories/history_repository.dart';
 import 'package:filafacil_ubs/features/history/presentation/providers/history_provider.dart';
 import 'package:filafacil_ubs/features/home/presentation/screens/home_screen.dart';
@@ -306,4 +307,64 @@ void main() {
     expect(formatBirthDateToIso('31/02/1990'), isNull);
     expect(formatSusCard('892441029810001'), '892 4410 2981 0001');
   });
+
+  testWidgets(
+    'LoginScreen permite alternar visualização da senha e opção Manter-se conectado',
+    (WidgetTester tester) async {
+      final mockAuthRepo = MockAuthRepository();
+      final router = GoRouter(
+        initialLocation: '/login',
+        routes: [
+          GoRoute(
+            path: '/login',
+            builder: (_, _) => const LoginScreen(),
+          ),
+          GoRoute(
+            path: '/home',
+            builder: (_, _) => const Scaffold(body: Text('Home')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [authRepositoryProvider.overrideWithValue(mockAuthRepo)],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+
+      // Por padrão a senha vem oculta e "Manter-se conectado" vem marcado
+      final passwordFieldBefore = tester.widget<TextField>(
+        find.byType(TextField).at(1),
+      );
+      expect(passwordFieldBefore.obscureText, isTrue);
+      expect(find.text('Manter-se conectado'), findsOneWidget);
+
+      // Clica no ícone de olho para mostrar a senha
+      await tester.tap(find.byKey(const Key('toggle_password_visibility')));
+      await tester.pump();
+      final passwordFieldAfter = tester.widget<TextField>(
+        find.byType(TextField).at(1),
+      );
+      expect(passwordFieldAfter.obscureText, isFalse);
+
+      // Desmarca "Manter-se conectado" e faz login
+      await tester.tap(find.byKey(const Key('remember_me_toggle')));
+      await tester.pump();
+
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'admin@ubs.saude.gov.br',
+      );
+      await tester.enterText(find.byType(TextField).at(1), '123456');
+      await tester.tap(find.text('Fazer Login'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(mockAuthRepo.lastRememberMe, isFalse);
+      expect(await mockAuthRepo.hasSavedToken(), isFalse);
+      expect(find.text('Home'), findsOneWidget);
+    },
+  );
 }

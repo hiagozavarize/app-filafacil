@@ -71,7 +71,7 @@ class RemoteAuthRepository implements IAuthRepository {
     final token =
         response['token'] as String? ?? response['access_token'] as String?;
     if (token != null && token.isNotEmpty) {
-      await secureStorage.setAccessToken(token);
+      await secureStorage.setAccessToken(token, persist: rememberMe);
     }
 
     final userJson =
@@ -149,8 +149,7 @@ class RemoteAuthRepository implements IAuthRepository {
 
   @override
   Future<bool> hasSavedToken() async {
-    final token = await secureStorage.getAccessToken();
-    return token != null && token.isNotEmpty;
+    return secureStorage.hasPersistedSession();
   }
 
   @override
@@ -201,6 +200,8 @@ class RemoteAuthRepository implements IAuthRepository {
 /// Implementação Mock em memória (usada em testes e quando `USE_MOCK_BACKEND=true`).
 class MockAuthRepository implements IAuthRepository {
   HealthAgent _currentAgent = HealthAgent.defaultMock;
+  bool lastRememberMe = true;
+  bool _hasPersistedToken = false;
 
   @override
   Future<HealthAgent> login({
@@ -209,6 +210,8 @@ class MockAuthRepository implements IAuthRepository {
     bool rememberMe = true,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
+    lastRememberMe = rememberMe;
+    _hasPersistedToken = rememberMe;
     final trimmed = login.trim();
     if (trimmed.isNotEmpty) {
       if (trimmed.contains('@')) {
@@ -255,7 +258,7 @@ class MockAuthRepository implements IAuthRepository {
   }
 
   @override
-  Future<bool> hasSavedToken() async => false;
+  Future<bool> hasSavedToken() async => _hasPersistedToken;
 
   @override
   Future<HealthAgent> getCurrentAgent() async => _currentAgent;
@@ -278,6 +281,7 @@ class MockAuthRepository implements IAuthRepository {
   @override
   Future<void> logout() async {
     await Future<void>.delayed(const Duration(milliseconds: 100));
+    _hasPersistedToken = false;
   }
 }
 

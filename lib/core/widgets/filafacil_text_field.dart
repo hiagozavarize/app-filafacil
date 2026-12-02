@@ -14,6 +14,7 @@ class AuthPlaceholderField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.inputFormatters,
+    this.suffixIcon,
   });
 
   final String label;
@@ -22,6 +23,7 @@ class AuthPlaceholderField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
+  final Widget? suffixIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +44,9 @@ class AuthPlaceholderField extends StatelessWidget {
               obscureText: obscureText,
               keyboardType: keyboardType,
               inputFormatters: inputFormatters,
+              textAlignVertical: suffixIcon != null
+                  ? TextAlignVertical.center
+                  : null,
               style: AppTextStyles.bodyRegular,
               decoration: InputDecoration(
                 hintText: hintText,
@@ -49,9 +54,16 @@ class AuthPlaceholderField extends StatelessWidget {
                   color: AppColors.cinzaEscuro.withValues(alpha: 0.5),
                 ),
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
+                contentPadding: EdgeInsets.fromLTRB(
+                  12,
+                  10,
+                  suffixIcon != null ? 4 : 12,
+                  10,
+                ),
+                suffixIcon: suffixIcon,
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 36,
+                  minHeight: 36,
                 ),
                 border: InputBorder.none,
               ),
