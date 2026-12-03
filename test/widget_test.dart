@@ -1,7 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:filafacil_ubs/core/services/evolution_api_service.dart';
 import 'package:filafacil_ubs/core/services/file_export_service.dart';
 import 'package:filafacil_ubs/core/services/whatsapp_service.dart';
+import 'package:filafacil_ubs/core/storage/secure_storage_service.dart';
 import 'package:filafacil_ubs/core/utils/input_formatters.dart';
 import 'package:filafacil_ubs/core/widgets/ubs_select_field.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
@@ -22,6 +25,7 @@ import 'package:filafacil_ubs/features/stats/data/repositories/stats_repository.
 import 'package:filafacil_ubs/features/stats/domain/entities/dashboard_stats.dart';
 import 'package:filafacil_ubs/features/stats/presentation/providers/stats_provider.dart';
 import 'package:filafacil_ubs/features/stats/presentation/screens/stats_screen.dart';
+import 'package:filafacil_ubs/features/whatsapp_bot/presentation/screens/whatsapp_bot_screen.dart';
 import 'package:filafacil_ubs/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,6 +77,58 @@ class _FakeWhatsAppService implements IWhatsAppService {
     lastNormalizedPhone = normalizedPhone;
     lastMessage = message;
     return true;
+  }
+}
+
+class _FakeEvolutionApiService implements IEvolutionApiService {
+  EvolutionConnectionStatus connectionStatus =
+      EvolutionConnectionStatus.connected;
+  EvolutionConfig? lastConfig;
+  String? lastPhone;
+  String? lastText;
+
+  static final Uint8List _samplePng = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  );
+
+  @override
+  Future<EvolutionConnectionStatus> checkConnectionState(
+    EvolutionConfig config,
+  ) async {
+    lastConfig = config;
+    return connectionStatus;
+  }
+
+  @override
+  Future<EvolutionQrCodeResult> connectAndGetQrCode(
+    EvolutionConfig config,
+  ) async {
+    lastConfig = config;
+    connectionStatus = EvolutionConnectionStatus.connecting;
+    return EvolutionQrCodeResult(
+      status: EvolutionConnectionStatus.connecting,
+      qrCodeBytes: _samplePng,
+      pairingCode: 'UBS-1234',
+      message: 'Escaneie o QR Code com o WhatsApp da UBS.',
+    );
+  }
+
+  @override
+  Future<bool> logoutInstance(EvolutionConfig config) async {
+    connectionStatus = EvolutionConnectionStatus.disconnected;
+    return true;
+  }
+
+  @override
+  Future<EvolutionSendResult> sendTextMessage({
+    required EvolutionConfig config,
+    required String normalizedPhone,
+    required String text,
+  }) async {
+    lastConfig = config;
+    lastPhone = normalizedPhone;
+    lastText = text;
+    return const EvolutionSendResult(success: true, messageId: 'evo-msg-001');
   }
 }
 
@@ -582,11 +638,16 @@ void main() {
       expect(WhatsAppMessageHelper.normalizeBrazilPhone('12345'), isNull);
       expect(formatPhoneBr('+5599984125590'), '(99) 98412-5590');
 
+      final fakeEvolution = _FakeEvolutionApiService();
       final fakeWhatsApp = _FakeWhatsAppService();
       final container = ProviderContainer(
         overrides: [
           authRepositoryProvider.overrideWithValue(MockAuthRepository()),
           queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          secureStorageProvider.overrideWithValue(
+            SecureStorageService.inMemory(),
+          ),
+          evolutionApiServiceProvider.overrideWithValue(fakeEvolution),
           whatsAppServiceProvider.overrideWithValue(fakeWhatsApp),
         ],
       );
@@ -643,20 +704,80 @@ void main() {
       final phoneFieldWidget = tester.widget<TextField>(phoneInputFinder);
       expect(phoneFieldWidget.controller?.text, '(99) 98412-5590');
 
-      // Clica em Enviar Senha pelo WhatsApp
+      // Antes de clicar no botão, nenhuma mensagem deve ter sido disparada
+      expect(fakeEvolution.lastPhone, isNull);
+
+      // Clica em Enviar Senha pelo WhatsApp (disparo automático via Bot Evolution API)
       final sendButtonFinder = find.byKey(const Key('send_whatsapp_button'));
       await tester.ensureVisible(sendButtonFinder);
       await tester.pumpAndSettle();
       await tester.tap(sendButtonFinder);
       await tester.pumpAndSettle();
 
-      expect(fakeWhatsApp.lastNormalizedPhone, '5599984125590');
+      expect(fakeEvolution.lastPhone, '5599984125590');
       expect(
-        fakeWhatsApp.lastMessage,
+        fakeEvolution.lastText,
         contains('Seu agendamento na fila pelo *FilaFácil UBS* está confirmado!'),
       );
       expect(
-        find.textContaining('WhatsApp aberto para envio da senha'),
+        find.text('Confirmação enviada automaticamente pelo Bot WhatsApp!'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'WhatsAppBotScreen permite configurar Evolution API, gerar QR Code e enviar mensagem de teste',
+    (WidgetTester tester) async {
+      final fakeEvolution = _FakeEvolutionApiService()
+        ..connectionStatus = EvolutionConnectionStatus.disconnected;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+            secureStorageProvider.overrideWithValue(
+              SecureStorageService.inMemory(),
+            ),
+            evolutionApiServiceProvider.overrideWithValue(fakeEvolution),
+          ],
+          child: const MaterialApp(home: WhatsAppBotScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Bot WhatsApp (Evolution API)'), findsOneWidget);
+
+      // Gera o QR Code de pareamento da instância
+      final qrBtn = find.byKey(const Key('generate_qr_button'));
+      await tester.ensureVisible(qrBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(qrBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('evolution_qr_image')), findsOneWidget);
+      expect(find.textContaining('UBS-1234'), findsOneWidget);
+
+      // Envia uma mensagem de teste pelo Bot
+      final testPhoneInput = find.descendant(
+        of: find.byKey(const Key('bot_test_phone_field')),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(testPhoneInput);
+      await tester.pumpAndSettle();
+      await tester.enterText(testPhoneInput, '99988112233');
+      await tester.pump();
+
+      final sendTestBtn = find.byKey(const Key('send_test_bot_button'));
+      await tester.ensureVisible(sendTestBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(sendTestBtn);
+      await tester.pumpAndSettle();
+
+      expect(fakeEvolution.lastPhone, '5599988112233');
+      expect(fakeEvolution.lastText, contains('Teste de Bot'));
+      expect(
+        find.text('Mensagem de teste enviada com sucesso pelo Bot!'),
         findsOneWidget,
       );
     },

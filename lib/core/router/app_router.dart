@@ -12,6 +12,7 @@ import '../../features/queue/presentation/screens/consult_queue_screen.dart';
 import '../../features/queue/presentation/screens/patient_call_screen.dart';
 import '../../features/queue/presentation/screens/ticket_receipt_screen.dart';
 import '../../features/stats/presentation/screens/stats_screen.dart';
+import '../../features/whatsapp_bot/presentation/screens/whatsapp_bot_screen.dart';
 
 /// Roteador declarativo (`GoRouter`) mapeando todas as 11 telas do fluxo completo no Figma.
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -72,6 +73,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/history',
         name: 'history',
         builder: (context, state) => const HistoryScreen(),
+      ),
+      GoRoute(
+        path: '/whatsapp-bot',
+        name: 'whatsapp-bot',
+        builder: (context, state) => const WhatsAppBotScreen(),
       ),
     ],
   );

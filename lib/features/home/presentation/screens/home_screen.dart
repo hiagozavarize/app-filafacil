@@ -8,6 +8,7 @@ import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../queue/presentation/providers/queue_provider.dart';
+import '../../../whatsapp_bot/presentation/providers/evolution_bot_provider.dart';
 
 /// 04. `menu inicial` (Home do Agente de Saúde - Node `9:261` / `28:2` no Figma).
 /// Carrega dados em tempo real de `/api/tickets/waiting` e `/api/tickets`.
@@ -55,6 +56,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final agent = ref.watch(authProvider).agent;
     final queueState = ref.watch(queueProvider);
+    final botState = ref.watch(evolutionBotProvider);
     final nextTicket = queueState.nextInLineTicket;
 
     return Scaffold(
@@ -277,6 +279,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         style: AppTextStyles.bodyRegular.copyWith(fontSize: 13),
                       ),
                     ),
+                  const SizedBox(height: 16),
+                  // Acesso rápido ao Bot WhatsApp (Evolution API)
+                  InkWell(
+                    key: const Key('home_whatsapp_bot_card'),
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => context.push('/whatsapp-bot'),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 13,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.verdeClaro.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppColors.verdeSucesso.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.smart_toy_outlined,
+                            color: AppColors.verdeSucesso,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Bot WhatsApp • Evolution API',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: AppColors.azulProfundo,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  botState.status.isConnected
+                                      ? 'Conectado (${botState.config.instanceName})'
+                                      : 'Configurar servidor e conectar QR Code',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.azulUbs,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
