@@ -29,6 +29,7 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   final _cadsusSearchController = TextEditingController();
   final _nameController = TextEditingController();
   final _cpfController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _susCardController = TextEditingController();
   final _birthController = TextEditingController();
   final _notesController = TextEditingController();
@@ -78,6 +79,7 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
     _cadsusSearchController.dispose();
     _nameController.dispose();
     _cpfController.dispose();
+    _phoneController.dispose();
     _susCardController.dispose();
     _birthController.dispose();
     _notesController.dispose();
@@ -106,6 +108,9 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
       _selectedPatientId = patient.id.isNotEmpty ? patient.id : null;
       _nameController.text = patient.name;
       _cpfController.text = formatCpf(patient.cpf);
+      if (patient.phone.trim().isNotEmpty) {
+        _phoneController.text = formatPhoneBr(patient.phone);
+      }
       _susCardController.text = formatSusCard(patient.cartaoSus);
       _birthController.text = formatBirthDateToBr(patient.birthDate);
       _selectedPriority = TicketPriority.fromApi(patient.priorityGroup);
@@ -152,6 +157,19 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
       return;
     }
 
+    final phoneDigits = digitsOnly(_phoneController.text);
+    if (phoneDigits.isNotEmpty && phoneDigits.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Telefone incompleto. Informe o DDD + número (ex: (99) 98888-7777).',
+          ),
+          backgroundColor: AppColors.vermelho,
+        ),
+      );
+      return;
+    }
+
     final now = DateTime.now();
     const months = <String>[
       'Jan',
@@ -178,6 +196,7 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
           patientId: _selectedPatientId,
           patientName: _nameController.text,
           cpf: _cpfController.text,
+          phone: _phoneController.text,
           susCard: _susCardController.text,
           birthDate: rawBirth,
           specialty: _selectedSpecialty,
@@ -331,6 +350,14 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                       controller: _cpfController,
                       keyboardType: TextInputType.number,
                       inputFormatters: const [CpfInputFormatter()],
+                    ),
+                    FormQuestionField(
+                      key: const Key('add_queue_phone_field'),
+                      label: 'Telefone / WhatsApp',
+                      hintText: 'ex: (99) 98888-7777',
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: const [PhoneBrInputFormatter()],
                     ),
                     FormQuestionField(
                       label: 'Cartão SUS (CNS)',

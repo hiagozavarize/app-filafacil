@@ -124,6 +124,7 @@ class QueueTicket extends Equatable {
     required this.triageNotes,
     required this.status,
     this.patientId,
+    this.phone = '',
     this.scheduledDateIso,
     this.priority = TicketPriority.normal,
     this.doctorName = 'Equipe UBS',
@@ -145,6 +146,7 @@ class QueueTicket extends Equatable {
   final String cpf;
   final String birthDate;
   final int age;
+  final String phone;
   final String susCard;
   final String specialty;
   final String room;
@@ -179,6 +181,7 @@ class QueueTicket extends Equatable {
     String? cpf,
     String? birthDate,
     int? age,
+    String? phone,
     String? susCard,
     String? specialty,
     String? room,
@@ -209,6 +212,7 @@ class QueueTicket extends Equatable {
       cpf: cpf ?? this.cpf,
       birthDate: birthDate ?? this.birthDate,
       age: age ?? this.age,
+      phone: phone ?? this.phone,
       susCard: susCard ?? this.susCard,
       specialty: specialty ?? this.specialty,
       room: room ?? this.room,
@@ -350,10 +354,15 @@ class QueueTicket extends Equatable {
     final formattedBirth = formatBirthDateToBr(rawBirthDate);
     final parsedAge =
         (json['age'] as num?)?.toInt() ?? _computeAgeFromBirthDate(rawBirthDate);
+    final rawPhone =
+        (json['phone'] as String?) ??
+        (patientMap?['phone'] as String?) ??
+        '';
 
     return QueueTicket(
       id: id,
       patientId: json['patientId'] as String? ?? patientMap?['id'] as String?,
+      phone: formatPhoneBr(rawPhone),
       positionNumber:
           (json['position_number'] as num?)?.toInt() ??
           (json['position'] as num?)?.toInt() ??
@@ -415,6 +424,7 @@ class QueueTicket extends Equatable {
         'patientId': patientId!.trim(),
       'patientName': patientName.trim(),
       if (cpf.trim().isNotEmpty) 'cpf': formatCpf(cpf),
+      if (phone.trim().isNotEmpty) 'phone': formatPhoneBr(phone),
       if (cleanSus.isNotEmpty) 'cartaoSus': cleanSus,
       if (isoBirthDate != null)
         'birthDate': isoBirthDate
@@ -456,6 +466,7 @@ class QueueTicket extends Equatable {
     cpf,
     birthDate,
     age,
+    phone,
     susCard,
     specialty,
     room,

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../../../core/utils/input_formatters.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../domain/entities/patient.dart';
 import '../../domain/entities/queue_ticket.dart';
@@ -249,6 +250,7 @@ class QueueNotifier extends Notifier<QueueState> {
     required String scheduledTime,
     String? patientId,
     String? scheduledDateIso,
+    String phone = '',
     String susCard = '',
     TicketPriority priority = TicketPriority.normal,
     String notes = '',
@@ -271,6 +273,7 @@ class QueueNotifier extends Notifier<QueueState> {
         cpf: cpf.trim(),
         birthDate: birthDate.trim(),
         age: _calculateAge(birthDate),
+        phone: formatPhoneBr(phone),
         susCard: susCard.trim(),
         specialty: specialty,
         room: room,
@@ -287,12 +290,14 @@ class QueueNotifier extends Notifier<QueueState> {
       );
 
       final created = await _repository.createTicket(draftTicket);
+      final formattedPhone = formatPhoneBr(phone);
       final enriched = created.copyWith(
         positionNumber: created.positionNumber > 0
             ? created.positionNumber
             : nextPos,
         ubsName: ubsName,
         room: created.room.isNotEmpty ? created.room : room,
+        phone: created.phone.isNotEmpty ? created.phone : formattedPhone,
       );
 
       state = state.copyWith(

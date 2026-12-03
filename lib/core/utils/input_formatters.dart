@@ -103,7 +103,10 @@ String formatSusCard(String input) {
 
 /// Formata telefone brasileiro (`(00) 0000-0000` ou `(00) 00000-0000`).
 String formatPhoneBr(String input) {
-  final digits = digitsOnly(input);
+  var digits = digitsOnly(input);
+  if ((digits.length == 12 || digits.length == 13) && digits.startsWith('55')) {
+    digits = digits.substring(2);
+  }
   final capped = digits.length > 11 ? digits.substring(0, 11) : digits;
   final buffer = StringBuffer();
   for (var i = 0; i < capped.length; i++) {
@@ -184,3 +187,4 @@ class PhoneBrInputFormatter extends TextInputFormatter {
     );
   }
 }
+

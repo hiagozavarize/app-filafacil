@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:filafacil_ubs/core/services/file_export_service.dart';
+import 'package:filafacil_ubs/core/services/whatsapp_service.dart';
 import 'package:filafacil_ubs/core/utils/input_formatters.dart';
 import 'package:filafacil_ubs/core/widgets/ubs_select_field.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
@@ -16,6 +17,7 @@ import 'package:filafacil_ubs/features/queue/presentation/providers/queue_provid
 import 'package:filafacil_ubs/features/queue/presentation/screens/add_to_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/consult_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/patient_call_screen.dart';
+import 'package:filafacil_ubs/features/queue/presentation/screens/ticket_receipt_screen.dart';
 import 'package:filafacil_ubs/features/stats/data/repositories/stats_repository.dart';
 import 'package:filafacil_ubs/features/stats/domain/entities/dashboard_stats.dart';
 import 'package:filafacil_ubs/features/stats/presentation/providers/stats_provider.dart';
@@ -57,6 +59,21 @@ class _FakeFileExportService implements IFileExportService {
     String? localFilePath,
     String? subject,
   }) async {}
+}
+
+class _FakeWhatsAppService implements IWhatsAppService {
+  String? lastNormalizedPhone;
+  String? lastMessage;
+
+  @override
+  Future<bool> sendMessage({
+    required String normalizedPhone,
+    required String message,
+  }) async {
+    lastNormalizedPhone = normalizedPhone;
+    lastMessage = message;
+    return true;
+  }
 }
 
 void main() {
@@ -548,6 +565,100 @@ void main() {
       expect(fakeExporter.lastFileName, endsWith('.pdf'));
       expect(fakeExporter.lastBytes, isNotEmpty);
       expect(find.textContaining('Arquivo salvo em Download/'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'TicketReceiptScreen formata contato do paciente, gera mensagem padrão e envia senha pelo WhatsApp',
+    (WidgetTester tester) async {
+      expect(
+        WhatsAppMessageHelper.normalizeBrazilPhone('(99) 98412-5590'),
+        '5599984125590',
+      );
+      expect(
+        WhatsAppMessageHelper.normalizeBrazilPhone('5599984125590'),
+        '5599984125590',
+      );
+      expect(WhatsAppMessageHelper.normalizeBrazilPhone('12345'), isNull);
+      expect(formatPhoneBr('+5599984125590'), '(99) 98412-5590');
+
+      final fakeWhatsApp = _FakeWhatsAppService();
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+          queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          whatsAppServiceProvider.overrideWithValue(fakeWhatsApp),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      QueueTicket? created;
+      await tester.runAsync(() async {
+        created = await container
+            .read(queueProvider.notifier)
+            .addPatientToQueue(
+              patientName: 'Raimundo Nonato Lima',
+              cpf: '412.889.102-44',
+              birthDate: '15/06/1975',
+              specialty: 'Clínica Geral',
+              ubsName: 'UBS Vila Lobão',
+              scheduledDate: '03 Dez 2026',
+              scheduledTime: '08:30',
+            );
+      });
+      expect(created, isNotNull);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: TicketReceiptScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Verifica se a mensagem padrão de confirmação foi gerada com os dados do agendamento
+      final messageField = tester.widget<TextField>(
+        find.byKey(const Key('receipt_whatsapp_message_field')),
+      );
+      expect(
+        messageField.controller?.text,
+        allOf(
+          contains('Raimundo Nonato Lima'),
+          contains(created!.ticketCode),
+          contains('UBS Vila Lobão'),
+          contains('03 Dez 2026 às 08:30'),
+        ),
+      );
+
+      // Digita o contato do paciente no comprovante e verifica a máscara
+      final phoneInputFinder = find.descendant(
+        of: find.byKey(const Key('receipt_whatsapp_phone_field')),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(phoneInputFinder);
+      await tester.pumpAndSettle();
+      await tester.enterText(phoneInputFinder, '99984125590');
+      await tester.pump();
+
+      final phoneFieldWidget = tester.widget<TextField>(phoneInputFinder);
+      expect(phoneFieldWidget.controller?.text, '(99) 98412-5590');
+
+      // Clica em Enviar Senha pelo WhatsApp
+      final sendButtonFinder = find.byKey(const Key('send_whatsapp_button'));
+      await tester.ensureVisible(sendButtonFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(sendButtonFinder);
+      await tester.pumpAndSettle();
+
+      expect(fakeWhatsApp.lastNormalizedPhone, '5599984125590');
+      expect(
+        fakeWhatsApp.lastMessage,
+        contains('Seu agendamento na fila pelo *FilaFácil UBS* está confirmado!'),
+      );
+      expect(
+        find.textContaining('WhatsApp aberto para envio da senha'),
+        findsOneWidget,
+      );
     },
   );
 }
