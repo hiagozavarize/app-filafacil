@@ -1,0 +1,76 @@
+# Blueprint de Deploy em 1 Clique no Render (Plano Free — 750h/mês gratuitas)
+# Pareado com banco PostgreSQL gratuito vitalício (Neon.tech ou Supabase)
+services:
+  - type: web
+    name: filafacil-evolution-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./evolution-api/Dockerfile
+    dockerContext: ./evolution-api
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: SERVER_TYPE
+        value: http
+      - key: SERVER_PORT
+        value: "8080"
+      # Limita heap do Node.js para rodar com folga nos 512 MB de RAM do Render Free
+      - key: NODE_OPTIONS
+        value: "--max-old-space-size=384"
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: CORS_METHODS
+        value: "GET,POST,PUT,DELETE"
+      - key: CORS_CREDENTIALS
+        value: "true"
+
+      # Mesma API Key padrão pré-configurada no App FilaFácil UBS
+      - key: AUTHENTICATION_API_KEY
+        value: "filafacil-ubs-evolution-key-2026"
+      - key: AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES
+        value: "true"
+
+      # Banco PostgreSQL em nuvem (Neon.tech ou Supabase Free):
+      # Salva os tokens/credenciais da sessão WhatsApp via Prisma para não perder o QR Code ao reiniciar!
+      - key: DATABASE_ENABLED
+        value: "true"
+      - key: DATABASE_PROVIDER
+        value: postgresql
+      - key: DATABASE_CONNECTION_URI
+        sync: false
+      - key: DATABASE_CONNECTION_CLIENT_NAME
+        value: filafacil_evolution
+      - key: DATABASE_SAVE_DATA_INSTANCE
+        value: "true"
+      # Desativa gravação de histórico/contatos para manter o banco gratuito sempre leve (< 10 MB de 500 MB)
+      - key: DATABASE_SAVE_DATA_NEW_MESSAGE
+        value: "false"
+      - key: DATABASE_SAVE_MESSAGE_UPDATE
+        value: "false"
+      - key: DATABASE_SAVE_DATA_CONTACTS
+        value: "false"
+      - key: DATABASE_SAVE_DATA_CHATS
+        value: "false"
+
+      # Cache em memória local (dispensa Redis externo e mantém as sessões salvas no PostgreSQL)
+      - key: CACHE_REDIS_ENABLED
+        value: "false"
+      - key: CACHE_REDIS_SAVE_INSTANCES
+        value: "false"
+      - key: CACHE_LOCAL_ENABLED
+        value: "true"
+      - key: CACHE_LOCAL_TTL
+        value: "86400"
+
+      # Identificação da sessão WhatsApp da UBS
+      - key: CONFIG_SESSION_PHONE_CLIENT
+        value: "FilaFacil UBS"
+      - key: CONFIG_SESSION_PHONE_NAME
+        value: "Chrome"
+      - key: QRCODE_LIMIT
+        value: "30"
+      - key: DEL_INSTANCE
+        value: "false"
+      - key: LOG_LEVEL
+        value: "ERROR,WARN"

@@ -39,12 +39,11 @@ final class EnvConfig {
   /// Versão exibida no app.
   static const String appVersionLabel = 'SUS Digital • Versão 1.0';
 
-  /// URL opcional da Evolution API para o Bot de confirmação no WhatsApp.
-  /// Se vazia, o app define automaticamente `http://10.0.2.2:8080` no Android
-  /// e `http://localhost:8080` nas demais plataformas (editável na tela do Bot).
+  /// URL padrão da Evolution API em nuvem (Render Free) para o Bot de confirmação no WhatsApp.
+  /// Pode ser alterada a qualquer momento na tela "Bot WhatsApp (Evolution API)" dentro do app.
   static const String evolutionApiUrl = String.fromEnvironment(
     'EVOLUTION_API_URL',
-    defaultValue: '',
+    defaultValue: 'https://filafacil-evolution-api.onrender.com',
   );
 
   /// API Key padrão da Evolution API (corresponde ao `docker-compose.yml`).

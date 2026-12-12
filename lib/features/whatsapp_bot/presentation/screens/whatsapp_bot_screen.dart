@@ -376,23 +376,24 @@ class _WhatsAppBotScreenState extends ConsumerState<WhatsAppBotScreen> {
                       runSpacing: 6,
                       children: [
                         _UrlPresetChip(
-                          label: 'Emulador Android (10.0.2.2)',
+                          label: 'Nuvem Render (Padrão)',
                           onTap: () => setState(
-                            () => _urlController.text = 'http://10.0.2.2:8080',
+                            () => _urlController.text =
+                                'https://filafacil-evolution-api.onrender.com',
                           ),
                         ),
                         _UrlPresetChip(
-                          label: 'Localhost (8080)',
+                          label: 'Local (10.0.2.2)',
                           onTap: () => setState(
-                            () => _urlController.text = 'http://localhost:8080',
+                            () => _urlController.text = 'http://10.0.2.2:8080',
                           ),
                         ),
                       ],
                     ),
                     FormQuestionField(
                       key: const Key('evolution_url_field'),
-                      label: 'URL da Evolution API',
-                      hintText: 'ex: http://10.0.2.2:8080',
+                      label: 'URL da Evolution API (Nuvem)',
+                      hintText: 'ex: https://filafacil-evolution-api.onrender.com',
                       controller: _urlController,
                       keyboardType: TextInputType.url,
                     ),

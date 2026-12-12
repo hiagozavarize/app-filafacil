@@ -50,9 +50,7 @@ class EvolutionConfig extends Equatable {
     final envUrl = EnvConfig.evolutionApiUrl.trim();
     final defaultUrl = envUrl.isNotEmpty
         ? envUrl
-        : (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-        ? 'http://10.0.2.2:8080'
-        : 'http://localhost:8080';
+        : 'https://filafacil-evolution-api.onrender.com';
 
     return EvolutionConfig(
       baseUrl: defaultUrl,
@@ -128,9 +126,10 @@ class DioEvolutionApiService implements IEvolutionApiService {
           dio ??
           Dio(
             BaseOptions(
-              connectTimeout: const Duration(seconds: 12),
-              receiveTimeout: const Duration(seconds: 20),
-              sendTimeout: const Duration(seconds: 20),
+              // Dimensionado para suportar cold-start (~35-45s) do plano gratuito no Render
+              connectTimeout: EnvConfig.connectTimeout,
+              receiveTimeout: const Duration(seconds: 50),
+              sendTimeout: const Duration(seconds: 45),
               headers: const <String, String>{
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
@@ -421,7 +420,7 @@ class DioEvolutionApiService implements IEvolutionApiService {
     if (e.type == DioExceptionType.connectionError ||
         e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
-      return 'Servidor Evolution API inacessível em ${config.cleanBaseUrl}. Inicie o container Docker ou revise a URL do Bot.';
+      return 'Servidor Evolution API em nuvem inacessível (${config.cleanBaseUrl}). Se acabou de publicar no Render ou o servidor estava hibernando, aguarde ~30s e tente novamente.';
     }
     return 'Erro na Evolution API (${statusCode ?? e.type.name}). Verifique a conexão do Bot.';
   }
