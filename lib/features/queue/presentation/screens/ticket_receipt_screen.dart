@@ -306,7 +306,7 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                             value: ticket.ubsName,
                           ),
                           _TicketInfoRow(
-                            label: 'Emitido em',
+                            label: 'Data e Horário',
                             value:
                                 '${ticket.scheduledDate} às ${ticket.scheduledTime}',
                           ),

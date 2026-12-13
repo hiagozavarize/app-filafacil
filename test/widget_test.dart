@@ -782,4 +782,131 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Agendamento preserva exatamente a data e o horário escolhidos sem deslocamento de fuso UTC',
+    (WidgetTester tester) async {
+      // 1. Garante que o scheduledAt retornado pelo backend em UTC (ex: 07:00Z do dia 29)
+      // não sofra deslocamento de -3h/-8h nem mude para o dia anterior.
+      final apiTicket = QueueTicket.fromJson(const <String, dynamic>{
+        'id': 'sched-utc-01',
+        'code': 'NOR-015',
+        'patientName': 'Francisca Alves',
+        'priority': 'NORMAL',
+        'status': 'AGUARDANDO',
+        'serviceLabel': 'Clínica Geral',
+        'scheduledAt': '2026-12-29T07:00:00.000Z',
+        'createdAt': '2026-12-12T23:55:00.000Z',
+      });
+      expect(apiTicket.scheduledDate, '29 Dez 2026');
+      expect(apiTicket.scheduledDateIso, '2026-12-29');
+      expect(apiTicket.scheduledTime, '07:00');
+
+      final payload = apiTicket.toCreateTicketPayload();
+      expect(payload['scheduledDate'], '2026-12-29');
+      expect(payload['selectedDate'], '2026-12-29');
+      expect(payload['scheduledTime'], '07:00');
+      expect(payload['selectedTime'], '07:00');
+
+      // 2. Testa fluxo completo na tela AddToQueueScreen selecionando outro mês, último dia e horário 14:30
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+          queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          secureStorageProvider.overrideWithValue(
+            SecureStorageService.inMemory(),
+          ),
+          evolutionApiServiceProvider.overrideWithValue(
+            _FakeEvolutionApiService(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final router = GoRouter(
+        initialLocation: '/add-to-queue',
+        routes: [
+          GoRoute(
+            path: '/add-to-queue',
+            builder: (_, _) => const AddToQueueScreen(),
+          ),
+          GoRoute(
+            path: '/ticket-receipt',
+            builder: (_, _) => const TicketReceiptScreen(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Preenche nome do paciente
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        'Antônio Marcos Ferreira',
+      );
+      await tester.pump();
+
+      // Avança para o próximo mês no calendário e seleciona o último dia do mês (ex: 31)
+      final brtNow = DateTime.now().toUtc().subtract(const Duration(hours: 3));
+      final nextMonth = DateTime(brtNow.year, brtNow.month + 1, 1);
+      final targetDay = DateUtils.getDaysInMonth(
+        nextMonth.year,
+        nextMonth.month,
+      );
+
+      final nextMonthBtn = find.byKey(const Key('calendar_next_month'));
+      await tester.ensureVisible(nextMonthBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(nextMonthBtn);
+      await tester.pumpAndSettle();
+
+      final dayKey = ValueKey<String>(
+        'calendar_day_${nextMonth.year}_${nextMonth.month}_$targetDay',
+      );
+      await tester.ensureVisible(find.byKey(dayKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(dayKey));
+      await tester.pumpAndSettle();
+
+      // Seleciona horário 14:30
+      final slotFinder = find.text('14:30');
+      await tester.ensureVisible(slotFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(slotFinder);
+      await tester.pumpAndSettle();
+
+      // Emite a senha
+      final submitBtn = find.text('Emitir Senha na Fila');
+      await tester.ensureVisible(submitBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      // Fecha o diálogo de sucesso ("OK")
+      if (find.text('OK').evaluate().isNotEmpty) {
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      final saved = container.read(queueProvider).latestCreatedTicket;
+      expect(saved, isNotNull);
+      expect(saved!.scheduledTime, '14:30');
+      expect(
+        saved.scheduledDateIso,
+        '${nextMonth.year.toString().padLeft(4, '0')}-${nextMonth.month.toString().padLeft(2, '0')}-${targetDay.toString().padLeft(2, '0')}',
+      );
+      expect(
+        saved.scheduledDate,
+        startsWith('${targetDay.toString().padLeft(2, '0')} '),
+      );
+    },
+  );
 }

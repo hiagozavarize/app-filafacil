@@ -37,11 +37,27 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   String? _selectedPatientId;
   String _selectedSpecialty = 'Clínica Geral';
   TicketPriority _selectedPriority = TicketPriority.normal;
-  int _selectedDay = DateTime.now().day.clamp(1, 28);
+  late DateTime _selectedDate;
+  late DateTime _displayedMonth;
   late String _selectedUbs;
   String _selectedTime = '08:00';
   bool _isSearchingCadsus = false;
   List<Patient> _cadsusResults = const <Patient>[];
+
+  static const List<String> _shortMonths = <String>[
+    'Jan',
+    'Fev',
+    'Mar',
+    'Abr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Set',
+    'Out',
+    'Nov',
+    'Dez',
+  ];
 
   static const List<String> _specialties = <String>[
     'Clínica Geral',
@@ -60,14 +76,63 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
     '10:00',
     '10:30',
     '11:00',
+    '11:30',
+    '13:30',
     '14:00',
     '14:30',
     '15:00',
+    '15:30',
+    '16:00',
+    '16:30',
+    '17:00',
   ];
+
+  static DateTime _todayInBrazil() {
+    final brt = DateTime.now().toUtc().subtract(const Duration(hours: 3));
+    return DateTime(brt.year, brt.month, brt.day);
+  }
+
+  static String _formatDateLabel(DateTime dt) {
+    return '${dt.day.toString().padLeft(2, '0')} ${_shortMonths[dt.month - 1]} ${dt.year}';
+  }
+
+  static String _formatDateIso(DateTime dt) {
+    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _pickCustomTime() async {
+    final parts = _selectedTime.split(':');
+    final initHour = parts.length == 2 ? (int.tryParse(parts[0]) ?? 8) : 8;
+    final initMin = parts.length == 2 ? (int.tryParse(parts[1]) ?? 0) : 0;
+
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initHour, minute: initMin),
+      helpText: 'Selecionar horário do agendamento',
+      cancelText: 'Cancelar',
+      confirmText: 'Confirmar',
+      builder: (context, child) {
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedTime =
+            '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final today = _todayInBrazil();
+    _selectedDate = today;
+    _displayedMonth = DateTime(today.year, today.month, 1);
     _selectedUbs = ref.read(authProvider).agent.assignedUbs;
     _nameController.addListener(() {
       if (mounted) setState(() {});
@@ -170,25 +235,8 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
       return;
     }
 
-    final now = DateTime.now();
-    const months = <String>[
-      'Jan',
-      'Fev',
-      'Mar',
-      'Abr',
-      'Mai',
-      'Jun',
-      'Jul',
-      'Ago',
-      'Set',
-      'Out',
-      'Nov',
-      'Dez',
-    ];
-    final dateLabel =
-        '${_selectedDay.toString().padLeft(2, '0')} ${months[now.month - 1]} ${now.year}';
-    final scheduledDateIso =
-        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${_selectedDay.toString().padLeft(2, '0')}';
+    final dateLabel = _formatDateLabel(_selectedDate);
+    final scheduledDateIso = _formatDateIso(_selectedDate);
 
     final created = await ref
         .read(queueProvider.notifier)
@@ -469,8 +517,23 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                   title: 'Data',
                   children: [
                     _MonthCalendarWidget(
-                      selectedDay: _selectedDay,
-                      onSelectDay: (d) => setState(() => _selectedDay = d),
+                      displayedMonth: _displayedMonth,
+                      selectedDate: _selectedDate,
+                      onSelectDate: (dt) => setState(() => _selectedDate = dt),
+                      onPreviousMonth: () => setState(() {
+                        _displayedMonth = DateTime(
+                          _displayedMonth.year,
+                          _displayedMonth.month - 1,
+                          1,
+                        );
+                      }),
+                      onNextMonth: () => setState(() {
+                        _displayedMonth = DateTime(
+                          _displayedMonth.year,
+                          _displayedMonth.month + 1,
+                          1,
+                        );
+                      }),
                     ),
                   ],
                 ),
@@ -495,7 +558,10 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                       spacing: 10,
                       runSpacing: 10,
                       alignment: WrapAlignment.center,
-                      children: _timeSlots.map((slot) {
+                      children: [
+                        ..._timeSlots,
+                        if (!_timeSlots.contains(_selectedTime)) _selectedTime,
+                      ].map((slot) {
                         final isSelected = slot == _selectedTime;
                         return InkWell(
                           borderRadius: BorderRadius.circular(10),
@@ -529,6 +595,22 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                         );
                       }).toList(),
                     ),
+                    TextButton.icon(
+                      key: const Key('pick_custom_time_btn'),
+                      onPressed: _pickCustomTime,
+                      icon: const Icon(
+                        Icons.access_time_rounded,
+                        size: 18,
+                        color: AppColors.azulUbs,
+                      ),
+                      label: Text(
+                        'Escolher outro horário ($_selectedTime)',
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.azulUbs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -551,6 +633,10 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                       label: 'Especialidade:',
                       value: _selectedSpecialty,
                       valueColor: AppColors.azulUbs,
+                    ),
+                    _SummaryRow(
+                      label: 'Data:',
+                      value: _formatDateLabel(_selectedDate),
                     ),
                     _SummaryRow(label: 'Horário:', value: _selectedTime),
                     _SummaryRow(
@@ -608,12 +694,18 @@ class _SummaryRow extends StatelessWidget {
 
 class _MonthCalendarWidget extends StatelessWidget {
   const _MonthCalendarWidget({
-    required this.selectedDay,
-    required this.onSelectDay,
+    required this.displayedMonth,
+    required this.selectedDate,
+    required this.onSelectDate,
+    required this.onPreviousMonth,
+    required this.onNextMonth,
   });
 
-  final int selectedDay;
-  final ValueChanged<int> onSelectDay;
+  final DateTime displayedMonth;
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onSelectDate;
+  final VoidCallback onPreviousMonth;
+  final VoidCallback onNextMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -632,8 +724,14 @@ class _MonthCalendarWidget extends StatelessWidget {
       'Novembro',
       'Dezembro',
     ];
-    final now = DateTime.now();
-    final days = List<int>.generate(28, (i) => i + 1);
+    final daysInMonth = DateUtils.getDaysInMonth(
+      displayedMonth.year,
+      displayedMonth.month,
+    );
+    // DateTime.weekday: 1 (Seg) .. 7 (Dom). `% 7` deixa Dom = 0, Seg = 1, ..., Sáb = 6.
+    final leadingEmptySlots =
+        DateTime(displayedMonth.year, displayedMonth.month, 1).weekday % 7;
+    final totalCells = leadingEmptySlots + daysInMonth;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -647,26 +745,42 @@ class _MonthCalendarWidget extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                '‹',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.azulUbs,
+              InkWell(
+                key: const Key('calendar_prev_month'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: onPreviousMonth,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text(
+                    '‹',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.azulUbs,
+                    ),
+                  ),
                 ),
               ),
               Text(
-                '${monthNames[now.month - 1]} ${now.year}',
+                '${monthNames[displayedMonth.month - 1]} ${displayedMonth.year}',
                 style: AppTextStyles.bodyMedium.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const Text(
-                '›',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.azulUbs,
+              InkWell(
+                key: const Key('calendar_next_month'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: onNextMonth,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text(
+                    '›',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.azulUbs,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -695,7 +809,7 @@ class _MonthCalendarWidget extends StatelessWidget {
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: days.length,
+            itemCount: totalCells,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 7,
               mainAxisSpacing: 6,
@@ -703,11 +817,25 @@ class _MonthCalendarWidget extends StatelessWidget {
               childAspectRatio: 1.05,
             ),
             itemBuilder: (context, index) {
-              final day = days[index];
-              final isSelected = day == selectedDay;
+              if (index < leadingEmptySlots) {
+                return const SizedBox.shrink();
+              }
+              final day = index - leadingEmptySlots + 1;
+              final cellDate = DateTime(
+                displayedMonth.year,
+                displayedMonth.month,
+                day,
+              );
+              final isSelected =
+                  cellDate.year == selectedDate.year &&
+                  cellDate.month == selectedDate.month &&
+                  cellDate.day == selectedDate.day;
               return InkWell(
+                key: ValueKey<String>(
+                  'calendar_day_${cellDate.year}_${cellDate.month}_$day',
+                ),
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => onSelectDay(day),
+                onTap: () => onSelectDate(cellDate),
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(

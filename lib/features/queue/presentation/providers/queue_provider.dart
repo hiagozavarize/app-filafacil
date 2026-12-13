@@ -298,6 +298,9 @@ class QueueNotifier extends Notifier<QueueState> {
         ubsName: ubsName,
         room: created.room.isNotEmpty ? created.room : room,
         phone: created.phone.isNotEmpty ? created.phone : formattedPhone,
+        scheduledDate: scheduledDate,
+        scheduledDateIso: scheduledDateIso,
+        scheduledTime: scheduledTime,
       );
 
       state = state.copyWith(

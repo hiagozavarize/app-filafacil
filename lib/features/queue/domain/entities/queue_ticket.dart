@@ -236,9 +236,46 @@ class QueueTicket extends Equatable {
     );
   }
 
-  static DateTime? _parseDate(dynamic raw) {
+  /// Converte instantes reais do servidor (`createdAt`, `calledAt`, `finishedAt`)
+  /// para o fuso horário do Brasil (`UTC-3`, Imperatriz-MA / Brasília), evitando
+  /// distorções caso o emulador/dispositivo esteja configurado em UTC ou outro fuso.
+  static DateTime? _parseInstantToBrazilTime(dynamic raw) {
     if (raw is String && raw.isNotEmpty) {
-      return DateTime.tryParse(raw)?.toLocal();
+      final parsed = DateTime.tryParse(raw);
+      if (parsed == null) return null;
+      if (parsed.isUtc) {
+        final brt = parsed.subtract(const Duration(hours: 3));
+        return DateTime(
+          brt.year,
+          brt.month,
+          brt.day,
+          brt.hour,
+          brt.minute,
+          brt.second,
+        );
+      }
+      return parsed;
+    }
+    return null;
+  }
+
+  /// Converte `scheduledAt` preservando literalmente a data e o horário escolhidos
+  /// no agendamento. O backend (`TicketService.createTicket` no Render em `TZ=UTC`)
+  /// grava o dia via `Date.UTC(ano, mes, dia)` e aplica `setHours(hora, min)` em UTC,
+  /// portanto aplicar `.toLocal()` deslocaria o horário em -3h (ou até mudaria o dia
+  /// em emuladores configurados com fuso `UTC-8`).
+  static DateTime? _parseScheduledWallClock(dynamic raw) {
+    if (raw is String && raw.isNotEmpty) {
+      final parsed = DateTime.tryParse(raw);
+      if (parsed == null) return null;
+      return DateTime(
+        parsed.year,
+        parsed.month,
+        parsed.day,
+        parsed.hour,
+        parsed.minute,
+        parsed.second,
+      );
     }
     return null;
   }
@@ -297,13 +334,19 @@ class QueueTicket extends Equatable {
       label: rawPriorityLabel,
     );
     final status = QueueStatus.fromApi(json['status'] as String?);
-    final createdAt = _parseDate(json['createdAt'] ?? json['created_at']);
-    final scheduledAt = _parseDate(json['scheduledAt']);
-    final calledAt = _parseDate(json['calledAt'] ?? json['called_at']);
-    final startedAt = _parseDate(
+    final createdAt = _parseInstantToBrazilTime(
+      json['createdAt'] ?? json['created_at'],
+    );
+    final scheduledAt = _parseScheduledWallClock(json['scheduledAt']);
+    final calledAt = _parseInstantToBrazilTime(
+      json['calledAt'] ?? json['called_at'],
+    );
+    final startedAt = _parseInstantToBrazilTime(
       json['attendedAt'] ?? json['startedAt'] ?? json['started_at'],
     );
-    final finishedAt = _parseDate(json['finishedAt'] ?? json['finished_at']);
+    final finishedAt = _parseInstantToBrazilTime(
+      json['finishedAt'] ?? json['finished_at'],
+    );
 
     final rawSpecialty =
         (json['serviceLabel'] as String?)?.trim() ??
@@ -335,11 +378,24 @@ class QueueTicket extends Equatable {
         ? rawProtocol
         : (code.isNotEmpty ? '#$code' : '#$shortId');
 
-    final displayDate = scheduledAt ?? createdAt ?? DateTime.now();
+    final nowBrt = DateTime.now().toUtc().subtract(const Duration(hours: 3));
+    final displayDate =
+        scheduledAt ??
+        createdAt ??
+        DateTime(
+          nowBrt.year,
+          nowBrt.month,
+          nowBrt.day,
+          nowBrt.hour,
+          nowBrt.minute,
+        );
     final scheduledDate =
         (json['scheduled_date'] as String?) ??
         (json['date'] as String?) ??
         _formatShortDate(displayDate);
+    final scheduledDateIso = scheduledAt != null
+        ? '${scheduledAt.year.toString().padLeft(4, '0')}-${scheduledAt.month.toString().padLeft(2, '0')}-${scheduledAt.day.toString().padLeft(2, '0')}'
+        : null;
     final scheduledTime =
         (json['scheduled_time'] as String?) ??
         (json['time'] as String?) ??
@@ -390,6 +446,7 @@ class QueueTicket extends Equatable {
           (json['ubs_name'] as String?) ??
           fallbackUbs,
       scheduledDate: scheduledDate,
+      scheduledDateIso: scheduledDateIso,
       scheduledTime: scheduledTime,
       priorityLabel: (rawPriorityLabel != null && rawPriorityLabel.isNotEmpty)
           ? rawPriorityLabel
@@ -437,10 +494,14 @@ class QueueTicket extends Equatable {
       if (specialty.trim().isNotEmpty) 'specialty': specialty.trim(),
       if (ubsName.trim().isNotEmpty) 'unitName': ubsName.trim(),
       if (room.trim().isNotEmpty) 'room': room.trim(),
-      if (scheduledDateIso != null && scheduledDateIso!.isNotEmpty)
+      if (scheduledDateIso != null && scheduledDateIso!.isNotEmpty) ...{
         'scheduledDate': scheduledDateIso,
-      if (scheduledTime.trim().isNotEmpty)
+        'selectedDate': scheduledDateIso,
+      },
+      if (scheduledTime.trim().isNotEmpty) ...{
         'scheduledTime': scheduledTime.trim(),
+        'selectedTime': scheduledTime.trim(),
+      },
       if (triageNotes.trim().isNotEmpty) 'notes': triageNotes.trim(),
     };
   }
