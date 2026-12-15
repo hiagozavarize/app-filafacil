@@ -216,14 +216,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     Center(
                       child: FilaFacilButton(
-                        label: 'Bot WhatsApp (Evolution)',
-                        variant: FilaFacilButtonVariant.success,
-                        width: 220,
-                        onPressed: () => context.push('/whatsapp-bot'),
-                      ),
-                    ),
-                    Center(
-                      child: FilaFacilButton(
                         label: 'Encerrar Sessão',
                         variant: FilaFacilButtonVariant.dangerOutline,
                         width: 220,

@@ -19,9 +19,6 @@ class SecureStorageService {
   static const String _refreshTokenKey = 'filafacil_refresh_token';
   static const String _rememberSessionKey = 'filafacil_remember_session';
   static const String _activeUbsKey = 'filafacil_active_ubs';
-  static const String _evolutionUrlKey = 'filafacil_evolution_url';
-  static const String _evolutionApiKeyKey = 'filafacil_evolution_apikey';
-  static const String _evolutionInstanceKey = 'filafacil_evolution_instance';
 
   final Map<String, String> _memoryFallback = <String, String>{};
 
@@ -108,51 +105,6 @@ class SecureStorageService {
     await _storage?.delete(key: _accessTokenKey);
     await _storage?.delete(key: _refreshTokenKey);
     await _storage?.delete(key: _rememberSessionKey);
-  }
-
-  Future<({String? baseUrl, String? apiKey, String? instanceName})>
-  getEvolutionSettings() async {
-    if (_storage == null) {
-      return (
-        baseUrl: _memoryFallback[_evolutionUrlKey],
-        apiKey: _memoryFallback[_evolutionApiKeyKey],
-        instanceName: _memoryFallback[_evolutionInstanceKey],
-      );
-    }
-    try {
-      final baseUrl = await _storage.read(key: _evolutionUrlKey);
-      final apiKey = await _storage.read(key: _evolutionApiKeyKey);
-      final instanceName = await _storage.read(key: _evolutionInstanceKey);
-      return (
-        baseUrl: baseUrl ?? _memoryFallback[_evolutionUrlKey],
-        apiKey: apiKey ?? _memoryFallback[_evolutionApiKeyKey],
-        instanceName: instanceName ?? _memoryFallback[_evolutionInstanceKey],
-      );
-    } catch (_) {
-      return (
-        baseUrl: _memoryFallback[_evolutionUrlKey],
-        apiKey: _memoryFallback[_evolutionApiKeyKey],
-        instanceName: _memoryFallback[_evolutionInstanceKey],
-      );
-    }
-  }
-
-  Future<void> saveEvolutionSettings({
-    required String baseUrl,
-    required String apiKey,
-    required String instanceName,
-  }) async {
-    _memoryFallback[_evolutionUrlKey] = baseUrl;
-    _memoryFallback[_evolutionApiKeyKey] = apiKey;
-    _memoryFallback[_evolutionInstanceKey] = instanceName;
-    if (_storage == null) return;
-    try {
-      await _storage.write(key: _evolutionUrlKey, value: baseUrl);
-      await _storage.write(key: _evolutionApiKeyKey, value: apiKey);
-      await _storage.write(key: _evolutionInstanceKey, value: instanceName);
-    } catch (_) {
-      // Mantido em _memoryFallback.
-    }
   }
 }
 

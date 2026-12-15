@@ -11,12 +11,12 @@ import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/filafacil_text_field.dart';
 import '../../../../core/widgets/section_card.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../whatsapp_bot/presentation/providers/evolution_bot_provider.dart';
 import '../../domain/entities/queue_ticket.dart';
 import '../providers/queue_provider.dart';
 
 /// 07. `menu inicial - comprovante de agendamento` (Node `11:433` no Figma).
-/// Integrada ao Bot de confirmação via Evolution API (`POST /message/sendText/{instance}`).
+/// Redireciona diretamente para o WhatsApp do agente de saúde já com a mensagem
+/// pré-pronta contendo todos os dados do agendamento do paciente na fila.
 class TicketReceiptScreen extends ConsumerStatefulWidget {
   const TicketReceiptScreen({super.key});
 
@@ -30,8 +30,7 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
   final _messageController = TextEditingController();
 
   String? _initializedTicketId;
-  bool _sentByBot = false;
-  bool _showManualFallback = false;
+  bool _isOpeningWhatsApp = false;
 
   @override
   void initState() {
@@ -40,11 +39,6 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
     if (initialTicket != null) {
       _applyTicketDefaults(initialTicket);
     }
-    Future<void>.microtask(() {
-      if (mounted) {
-        ref.read(evolutionBotProvider.notifier).initializeAndCheckStatus();
-      }
-    });
   }
 
   @override
@@ -61,15 +55,14 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
 
   void _applyTicketDefaults(QueueTicket ticket) {
     _initializedTicketId = ticket.id;
-    _sentByBot = false;
-    _showManualFallback = false;
     _phoneController.text = formatPhoneBr(ticket.phone);
     _messageController.text = WhatsAppMessageHelper.buildConfirmationMessage(
       ticket,
     );
   }
 
-  String? _validateAndNormalizePhone() {
+  Future<void> _openWhatsAppWithPreFilledMessage(QueueTicket ticket) async {
+    FocusScope.of(context).unfocus();
     final rawPhone = _phoneController.text.trim();
     if (rawPhone.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -80,7 +73,7 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
           backgroundColor: AppColors.vermelho,
         ),
       );
-      return null;
+      return;
     }
 
     final normalizedPhone = WhatsAppMessageHelper.normalizeBrazilPhone(
@@ -95,76 +88,53 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
           backgroundColor: AppColors.vermelho,
         ),
       );
-      return null;
+      return;
     }
-    return normalizedPhone;
-  }
-
-  Future<void> _sendViaEvolutionBot(QueueTicket ticket) async {
-    FocusScope.of(context).unfocus();
-    final normalizedPhone = _validateAndNormalizePhone();
-    if (normalizedPhone == null) return;
 
     final messageText = _messageController.text.trim().isNotEmpty
         ? _messageController.text.trim()
         : WhatsAppMessageHelper.buildConfirmationMessage(ticket);
 
-    final result = await ref
-        .read(evolutionBotProvider.notifier)
-        .sendConfirmation(
-          normalizedPhone: normalizedPhone,
-          message: messageText,
-        );
-
-    if (!mounted) return;
-
-    if (result.success) {
-      setState(() {
-        _sentByBot = true;
-        _showManualFallback = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Mensagem enviada pelo Bot WhatsApp para ${formatPhoneBr(normalizedPhone)}!',
+    setState(() => _isOpeningWhatsApp = true);
+    try {
+      final launched = await ref
+          .read(whatsAppServiceProvider)
+          .sendMessage(normalizedPhone: normalizedPhone, message: messageText);
+      if (!mounted) return;
+      if (launched) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Redirecionando ao WhatsApp para enviar a senha ${ticket.ticketCode}!',
+            ),
+            backgroundColor: AppColors.verdeSucesso,
           ),
-          backgroundColor: AppColors.verdeSucesso,
-        ),
-      );
-    } else {
-      setState(() {
-        _sentByBot = false;
-        _showManualFallback = true;
-      });
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Não foi possível abrir o WhatsApp neste dispositivo.',
+            ),
+            backgroundColor: AppColors.vermelho,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            result.errorMessage ??
-                'Não foi possível enviar pelo Bot da Evolution API.',
+            'Erro ao abrir o WhatsApp. Verifique se o aplicativo está instalado.',
           ),
           backgroundColor: AppColors.vermelho,
-          action: SnackBarAction(
-            label: 'Configurar Bot',
-            textColor: AppColors.branco,
-            onPressed: () => context.push('/whatsapp-bot'),
-          ),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isOpeningWhatsApp = false);
+      }
     }
-  }
-
-  Future<void> _openManualWhatsAppFallback(QueueTicket ticket) async {
-    FocusScope.of(context).unfocus();
-    final normalizedPhone = _validateAndNormalizePhone();
-    if (normalizedPhone == null) return;
-
-    final messageText = _messageController.text.trim().isNotEmpty
-        ? _messageController.text.trim()
-        : WhatsAppMessageHelper.buildConfirmationMessage(ticket);
-
-    await ref
-        .read(whatsAppServiceProvider)
-        .sendMessage(normalizedPhone: normalizedPhone, message: messageText);
   }
 
   @override
@@ -180,7 +150,6 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
 
     final agent = ref.watch(authProvider).agent;
     final queueState = ref.watch(queueProvider);
-    final botState = ref.watch(evolutionBotProvider);
     final ticket = _resolveTicket(queueState);
 
     return Scaffold(
@@ -318,54 +287,19 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                           Row(
                             children: [
                               const Icon(
-                                Icons.smart_toy_outlined,
+                                Icons.chat_rounded,
                                 size: 18,
                                 color: AppColors.verdeSucesso,
                               ),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Bot WhatsApp (Evolution API)',
+                                  'Enviar Comprovante pelo WhatsApp',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     color: AppColors.azulUbs,
                                     fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              InkWell(
-                                key: const Key('receipt_configure_bot_chip'),
-                                borderRadius: BorderRadius.circular(99),
-                                onTap: () => context.push('/whatsapp-bot'),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: botState.status.isConnected
-                                        ? AppColors.verdeClaro
-                                        : AppColors.branco,
-                                    borderRadius: BorderRadius.circular(99),
-                                    border: Border.all(
-                                      color: botState.status.isConnected
-                                          ? AppColors.verdeSucesso
-                                          : AppColors.azulClaro,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    botState.status.isConnected
-                                        ? '● Bot Online'
-                                        : '⚙ Configurar',
-                                    style: AppTextStyles.caption.copyWith(
-                                      color: botState.status.isConnected
-                                          ? AppColors.verdeSucesso
-                                          : AppColors.azulUbs,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
-                                    ),
                                   ),
                                 ),
                               ),
@@ -388,7 +322,7 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                                 children: [
                                   const Flexible(
                                     child: Text(
-                                      'Mensagem Padrão de Confirmação',
+                                      'Mensagem Pré-pronta do Agendamento',
                                       style: AppTextStyles.formLabel,
                                     ),
                                   ),
@@ -447,36 +381,6 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                               ),
                             ],
                           ),
-                          if (_sentByBot)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.verdeClaro,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 18,
-                                    color: AppColors.verdeSucesso,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Confirmação enviada automaticamente pelo Bot WhatsApp!',
-                                      style: AppTextStyles.caption.copyWith(
-                                        color: AppColors.verdeSucesso,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           const SizedBox(height: 4),
                           Center(
                             child: FilaFacilButton(
@@ -484,30 +388,11 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                               label: 'Enviar Senha pelo WhatsApp',
                               variant: FilaFacilButtonVariant.success,
                               width: 290,
-                              isLoading: botState.isSending,
-                              onPressed: () => _sendViaEvolutionBot(ticket),
+                              isLoading: _isOpeningWhatsApp,
+                              onPressed: () =>
+                                  _openWhatsAppWithPreFilledMessage(ticket),
                             ),
                           ),
-                          if (_showManualFallback)
-                            Center(
-                              child: TextButton.icon(
-                                key: const Key('manual_whatsapp_fallback_btn'),
-                                onPressed: () =>
-                                    _openManualWhatsAppFallback(ticket),
-                                icon: const Icon(
-                                  Icons.open_in_new_rounded,
-                                  size: 16,
-                                  color: AppColors.verdeSucesso,
-                                ),
-                                label: Text(
-                                  'Bot desconectado? Abrir conversa manualmente',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.verdeSucesso,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
                           Center(
                             child: FilaFacilButton(
                               label: 'Voltar ao Menu Inicial',
