@@ -42,6 +42,7 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   late String _selectedUbs;
   String _selectedTime = '08:00';
   bool _isSearchingCadsus = false;
+  bool _hasSearchedCadsus = false;
   List<Patient> _cadsusResults = const <Patient>[];
 
   static const List<String> _shortMonths = <String>[
@@ -154,16 +155,23 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   Future<void> _searchCadsus() async {
     final query = _cadsusSearchController.text.trim();
     if (query.length < 2) {
-      setState(() => _cadsusResults = const <Patient>[]);
+      setState(() {
+        _hasSearchedCadsus = false;
+        _cadsusResults = const <Patient>[];
+      });
       return;
     }
-    setState(() => _isSearchingCadsus = true);
+    setState(() {
+      _isSearchingCadsus = true;
+      _hasSearchedCadsus = false;
+    });
     final results = await ref
         .read(queueProvider.notifier)
         .searchPatients(query);
     if (!mounted) return;
     setState(() {
       _isSearchingCadsus = false;
+      _hasSearchedCadsus = true;
       _cadsusResults = results;
     });
   }
@@ -184,6 +192,7 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
         _notesController.text =
             'Condições CADSUS: ${patient.conditions.join(', ')}';
       }
+      _hasSearchedCadsus = false;
       _cadsusResults = const <Patient>[];
     });
   }
@@ -307,84 +316,137 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                   title: 'Dados do Paciente',
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.branco,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.azulClaro),
-                      ),
-                      child: TextField(
-                        controller: _cadsusSearchController,
-                        onSubmitted: (_) => _searchCadsus(),
-                        style: AppTextStyles.bodyRegular,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(
-                            Icons.person_search_rounded,
-                            color: AppColors.azulUbs,
-                            size: 20,
-                          ),
-                          suffixIcon: _isSearchingCadsus
-                              ? const Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppColors.azulUbs,
-                                    ),
-                                  ),
-                                )
-                              : IconButton(
-                                  icon: const Icon(
-                                    Icons.search_rounded,
-                                    color: AppColors.azulUbs,
-                                    size: 20,
-                                  ),
-                                  onPressed: _searchCadsus,
-                                ),
-                          hintText: 'Buscar no CADSUS por nome, CPF ou CNS...',
-                          hintStyle: AppTextStyles.caption.copyWith(
-                            color: AppColors.cinzaEscuro.withValues(alpha: 0.6),
-                          ),
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
-                          ),
-                          border: InputBorder.none,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Buscar no CADSUS',
+                          style: AppTextStyles.formLabel,
                         ),
-                      ),
+                        const SizedBox(height: 6),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.branco,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.azulClaro),
+                          ),
+                          child: TextField(
+                            key: const Key('cadsus_search_field'),
+                            controller: _cadsusSearchController,
+                            onSubmitted: (_) => _searchCadsus(),
+                            textAlignVertical: TextAlignVertical.center,
+                            maxLines: 1,
+                            style: AppTextStyles.bodyMedium,
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(
+                                Icons.person_search_rounded,
+                                color: AppColors.azulUbs,
+                                size: 20,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 42,
+                                minHeight: 44,
+                              ),
+                              suffixIcon: _isSearchingCadsus
+                                  ? const SizedBox(
+                                      width: 42,
+                                      height: 44,
+                                      child: Center(
+                                        child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.azulUbs,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : IconButton(
+                                      key: const Key('cadsus_search_button'),
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(
+                                        Icons.search_rounded,
+                                        color: AppColors.azulUbs,
+                                        size: 20,
+                                      ),
+                                      onPressed: _searchCadsus,
+                                    ),
+                              suffixIconConstraints: const BoxConstraints(
+                                minWidth: 42,
+                                minHeight: 44,
+                              ),
+                              hintText: 'Nome, CPF ou Cartão SUS...',
+                              hintStyle: AppTextStyles.bodyRegular.copyWith(
+                                color: AppColors.cinzaEscuro.withValues(
+                                  alpha: 0.45,
+                                ),
+                              ),
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 11,
+                              ),
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     if (_cadsusResults.isNotEmpty)
                       Container(
+                        key: const Key('cadsus_results_container'),
                         decoration: BoxDecoration(
                           color: AppColors.branco,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: AppColors.azulClaro),
                         ),
                         child: Column(
-                          children: _cadsusResults.take(4).map((p) {
-                            return ListTile(
-                              dense: true,
-                              title: Text(
-                                p.name,
-                                style: AppTextStyles.bodyMedium.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'CPF: ${p.cpf} • CNS: ${p.cartaoSus}',
-                                style: AppTextStyles.caption,
-                              ),
-                              trailing: const Icon(
-                                Icons.add_circle_outline_rounded,
-                                color: AppColors.azulUbs,
-                                size: 20,
-                              ),
-                              onTap: () => _applyPatientFromCadsus(p),
-                            );
-                          }).toList(),
+                          children: List<Widget>.generate(
+                            _cadsusResults.take(4).length,
+                            (index) {
+                              final p = _cadsusResults[index];
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (index > 0)
+                                    Divider(
+                                      height: 1,
+                                      color: AppColors.azulClaro.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                  _CadsusPatientResultTile(
+                                    patient: p,
+                                    onTap: () => _applyPatientFromCadsus(p),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      )
+                    else if (_hasSearchedCadsus && !_isSearchingCadsus)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.branco,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.azulClaro.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        child: Text(
+                          'Nenhum paciente encontrado no CADSUS. Preencha os dados manualmente abaixo.',
+                          style: AppTextStyles.caption.copyWith(
+                            color: AppColors.cinzaEscuro.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
                         ),
                       ),
                     FormQuestionField(
@@ -605,6 +667,8 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                       ),
                       label: Text(
                         'Escolher outro horário ($_selectedTime)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.caption.copyWith(
                           color: AppColors.azulUbs,
                           fontWeight: FontWeight.w600,
@@ -761,10 +825,15 @@ class _MonthCalendarWidget extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                '${monthNames[displayedMonth.month - 1]} ${displayedMonth.year}',
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  '${monthNames[displayedMonth.month - 1]} ${displayedMonth.year}',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               InkWell(
@@ -787,11 +856,9 @@ class _MonthCalendarWidget extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: weekdays
                 .map(
-                  (w) => SizedBox(
-                    width: 34,
+                  (w) => Expanded(
                     child: Center(
                       child: Text(
                         w,
@@ -858,6 +925,89 @@ class _MonthCalendarWidget extends StatelessWidget {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CadsusPatientResultTile extends StatelessWidget {
+  const _CadsusPatientResultTile({
+    required this.patient,
+    required this.onTap,
+  });
+
+  final Patient patient;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cpf = formatCpf(patient.cpf);
+    final cns = formatSusCard(patient.cartaoSus);
+    final birth = formatBirthDateToBr(patient.birthDate);
+    final details = <String>[
+      if (cpf.isNotEmpty) 'CPF: $cpf',
+      if (cns.isNotEmpty) 'CNS: $cns',
+      if (birth.isNotEmpty) 'Nasc.: $birth',
+    ];
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    patient.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: AppColors.azulProfundo,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  if (details.isEmpty)
+                    Text(
+                      'Paciente cadastrado no CADSUS',
+                      style: AppTextStyles.caption.copyWith(
+                        color: AppColors.cinzaEscuro.withValues(alpha: 0.75),
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 2,
+                      children: details
+                          .map(
+                            (info) => Text(
+                              info,
+                              style: AppTextStyles.caption.copyWith(
+                                color: AppColors.cinzaEscuro.withValues(
+                                  alpha: 0.85,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Icon(
+              Icons.add_circle_outline_rounded,
+              color: AppColors.azulUbs,
+              size: 22,
+            ),
+          ],
+        ),
       ),
     );
   }

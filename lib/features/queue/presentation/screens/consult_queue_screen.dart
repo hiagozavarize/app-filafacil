@@ -80,17 +80,23 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                         ),
                         child: TextField(
                           onChanged: notifier.setSearchQuery,
-                          style: AppTextStyles.bodyRegular,
+                          textAlignVertical: TextAlignVertical.center,
+                          maxLines: 1,
+                          style: AppTextStyles.bodyMedium,
                           decoration: InputDecoration(
                             prefixIcon: const Icon(
                               Icons.search_rounded,
                               color: AppColors.azulUbs,
                               size: 20,
                             ),
+                            prefixIconConstraints: const BoxConstraints(
+                              minWidth: 42,
+                              minHeight: 44,
+                            ),
                             hintText: 'Buscar paciente, CPF ou senha...',
                             hintStyle: AppTextStyles.bodyRegular.copyWith(
                               color: AppColors.cinzaEscuro.withValues(
-                                alpha: 0.6,
+                                alpha: 0.45,
                               ),
                             ),
                             isDense: true,

@@ -793,4 +793,49 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Busca pelo CADSUS em AddToQueueScreen exibe campo e resultados alinhados e preenche paciente',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+            queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          ],
+          child: const MaterialApp(home: AddToQueueScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final searchField = find.byKey(const Key('cadsus_search_field'));
+      expect(searchField, findsOneWidget);
+      final searchWidget = tester.widget<TextField>(searchField);
+      expect(searchWidget.textAlignVertical, TextAlignVertical.center);
+
+      await tester.enterText(searchField, 'Benedita');
+      await tester.tap(find.byKey(const Key('cadsus_search_button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('cadsus_results_container')), findsOneWidget);
+      expect(find.text('Benedita Souza Costa'), findsOneWidget);
+      expect(find.text('CPF: 389.220.198-10'), findsOneWidget);
+      expect(find.text('CNS: 892 4410 2981 0001'), findsOneWidget);
+      expect(find.text('Nasc.: 12/03/1940'), findsOneWidget);
+
+      await tester.tap(find.text('Benedita Souza Costa'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('cadsus_results_container')), findsNothing);
+      expect(find.text('389.220.198-10'), findsOneWidget);
+      expect(find.text('(98) 99123-4567'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

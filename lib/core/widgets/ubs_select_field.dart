@@ -336,16 +336,22 @@ class _UbsPickerBottomSheetState extends State<_UbsPickerBottomSheet> {
                   key: const Key('ubs_search_input'),
                   controller: _searchController,
                   onChanged: (value) => setState(() => _query = value),
-                  style: AppTextStyles.bodyRegular,
+                  textAlignVertical: TextAlignVertical.center,
+                  maxLines: 1,
+                  style: AppTextStyles.bodyMedium,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(
                       Icons.search_rounded,
                       color: AppColors.azulUbs,
                       size: 20,
                     ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 42,
+                      minHeight: 44,
+                    ),
                     hintText: 'Buscar UBS ou bairro em Imperatriz...',
-                    hintStyle: AppTextStyles.caption.copyWith(
-                      color: AppColors.cinzaEscuro.withValues(alpha: 0.6),
+                    hintStyle: AppTextStyles.bodyRegular.copyWith(
+                      color: AppColors.cinzaEscuro.withValues(alpha: 0.45),
                     ),
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(
