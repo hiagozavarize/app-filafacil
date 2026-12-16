@@ -678,29 +678,73 @@ void main() {
   );
 
   testWidgets(
-    'Agendamento preserva exatamente a data e o horário escolhidos sem deslocamento de fuso UTC',
+    'Agendamento preserva exatamente a data, o horário (UTC->BRT) e a UBS selecionada',
     (WidgetTester tester) async {
-      // 1. Garante que o scheduledAt retornado pelo backend em UTC (ex: 07:00Z do dia 29)
-      // não sofra deslocamento de -3h/-8h nem mude para o dia anterior.
-      final apiTicket = QueueTicket.fromJson(const <String, dynamic>{
+      // 1. O backend atual (TicketService.createTicket) salva o horário BRT somando +3h em UTC
+      // (ex.: 11:30 BRT -> 14:30:00.000Z). O app deve converter UTC -> BRT (-3h) e recuperar 11:30!
+      // Também testa a persistência da UBS selecionada em `notes` quando o backend não retorna `unitName`.
+      const draftWithUbs = QueueTicket(
+        id: 'draft-1',
+        positionNumber: 1,
+        ticketCode: '',
+        protocol: '',
+        patientName: 'Francisca Alves',
+        cpf: '111.222.333-44',
+        birthDate: '10/05/1980',
+        age: 46,
+        susCard: '892441029810001',
+        specialty: 'Clínica Geral',
+        room: 'Consultório 01',
+        ubsName: 'UBS Cafeteira (Maria das Graças Viana)',
+        scheduledDate: '16 Dez 2026',
+        scheduledDateIso: '2026-12-16',
+        scheduledTime: '11:30',
+        priorityLabel: 'Atendimento Regular',
+        triageNotes: 'Dor lombar',
+        status: QueueStatus.waiting,
+      );
+
+      final payload = draftWithUbs.toCreateTicketPayload();
+      expect(payload['scheduledDate'], '2026-12-16');
+      expect(payload['selectedDate'], '2026-12-16');
+      expect(payload['scheduledTime'], '11:30');
+      expect(payload['selectedTime'], '11:30');
+      expect(
+        payload['notes'],
+        'Unidade: UBS Cafeteira (Maria das Graças Viana) • Dor lombar',
+      );
+
+      // Simula retorno do backend SEM `unitName` e com `scheduledAt` em UTC (+3h = 14:30Z)
+      final apiTicket = QueueTicket.fromJson(<String, dynamic>{
         'id': 'sched-utc-01',
         'code': 'NOR-015',
         'patientName': 'Francisca Alves',
         'priority': 'NORMAL',
         'status': 'AGUARDANDO',
         'serviceLabel': 'Clínica Geral',
-        'scheduledAt': '2026-12-29T07:00:00.000Z',
-        'createdAt': '2026-12-12T23:55:00.000Z',
+        'notes': payload['notes'],
+        'scheduledAt': '2026-12-16T14:30:00.000Z',
+        'createdAt': '2026-12-16T14:00:00.000Z',
       });
-      expect(apiTicket.scheduledDate, '29 Dez 2026');
-      expect(apiTicket.scheduledDateIso, '2026-12-29');
-      expect(apiTicket.scheduledTime, '07:00');
+      expect(apiTicket.scheduledDate, '16 Dez 2026');
+      expect(apiTicket.scheduledDateIso, '2026-12-16');
+      expect(apiTicket.scheduledTime, '11:30');
+      expect(apiTicket.ubsName, 'UBS Cafeteira (Maria das Graças Viana)');
+      expect(apiTicket.triageNotes, 'Dor lombar');
 
-      final payload = apiTicket.toCreateTicketPayload();
-      expect(payload['scheduledDate'], '2026-12-29');
-      expect(payload['selectedDate'], '2026-12-29');
-      expect(payload['scheduledTime'], '07:00');
-      expect(payload['selectedTime'], '07:00');
+      // Verifica também formato legado de observação e virada de dia UTC (22:00 BRT = 01:00Z do dia seguinte)
+      final lateTicket = QueueTicket.fromJson(const <String, dynamic>{
+        'id': 'sched-utc-02',
+        'code': 'NOR-016',
+        'patientName': 'João Pedro',
+        'priority': 'NORMAL',
+        'status': 'AGUARDANDO',
+        'notes': 'Agendamento 16 Dez 2026 às 22:00 (UBS Vila Lobão)',
+        'scheduledAt': '2026-12-17T01:00:00.000Z',
+      });
+      expect(lateTicket.scheduledDate, '16 Dez 2026');
+      expect(lateTicket.scheduledTime, '22:00');
+      expect(lateTicket.ubsName, 'UBS Vila Lobão');
 
       // 2. Testa fluxo completo na tela AddToQueueScreen selecionando outro mês, último dia e horário 14:30
       final container = ProviderContainer(

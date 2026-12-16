@@ -240,9 +240,11 @@ class QueueTicket extends Equatable {
     );
   }
 
-  /// Converte instantes reais do servidor (`createdAt`, `calledAt`, `finishedAt`)
-  /// para o fuso horário do Brasil (`UTC-3`, Imperatriz-MA / Brasília), evitando
-  /// distorções caso o emulador/dispositivo esteja configurado em UTC ou outro fuso.
+  /// Converte instantes em UTC retornados pelo servidor (`scheduledAt`, `createdAt`,
+  /// `calledAt`, `finishedAt`) para o fuso horário do Brasil (`UTC-3`, Imperatriz-MA / Brasília).
+  /// O backend (`TicketService.createTicket`) converte explicitamente o horário BRT escolhido
+  /// para UTC somando +3h (`Date.UTC(ano, mes, dia, hora + 3, min)`), portanto subtrair 3h
+  /// recupera exatamente a data e a hora selecionadas, independentemente do fuso do emulador.
   static DateTime? _parseInstantToBrazilTime(dynamic raw) {
     if (raw is String && raw.isNotEmpty) {
       final parsed = DateTime.tryParse(raw);
@@ -263,25 +265,42 @@ class QueueTicket extends Equatable {
     return null;
   }
 
-  /// Converte `scheduledAt` preservando literalmente a data e o horário escolhidos
-  /// no agendamento. O backend (`TicketService.createTicket` no Render em `TZ=UTC`)
-  /// grava o dia via `Date.UTC(ano, mes, dia)` e aplica `setHours(hora, min)` em UTC,
-  /// portanto aplicar `.toLocal()` deslocaria o horário em -3h (ou até mudaria o dia
-  /// em emuladores configurados com fuso `UTC-8`).
-  static DateTime? _parseScheduledWallClock(dynamic raw) {
-    if (raw is String && raw.isNotEmpty) {
-      final parsed = DateTime.tryParse(raw);
-      if (parsed == null) return null;
-      return DateTime(
-        parsed.year,
-        parsed.month,
-        parsed.day,
-        parsed.hour,
-        parsed.minute,
-        parsed.second,
+  /// Extrai o nome da UBS persistido nas observações (`Unidade: <UBS> • ...` ou formato legado)
+  /// quando o backend não retorna o campo `unitName` na tabela `tickets`.
+  static ({String? ubsName, String cleanedNotes}) _extractUbsFromNotes(
+    String? rawNotes,
+  ) {
+    final trimmed = (rawNotes ?? '').trim();
+    if (trimmed.isEmpty) {
+      return (ubsName: null, cleanedNotes: '');
+    }
+
+    final prefixMatch = RegExp(
+      r'^Unidade:\s*([^•|\n]+?)(?:\s*[•|]\s*(.*))?$',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(trimmed);
+    if (prefixMatch != null) {
+      final ubs = prefixMatch.group(1)?.trim();
+      final rest = prefixMatch.group(2)?.trim() ?? '';
+      return (
+        ubsName: (ubs != null && ubs.isNotEmpty) ? ubs : null,
+        cleanedNotes: rest,
       );
     }
-    return null;
+
+    final legacyMatch = RegExp(
+      r'^Agendamento\s+.+?\s+às\s+\d{2}:\d{2}\s+\((.+)\)$',
+    ).firstMatch(trimmed);
+    if (legacyMatch != null) {
+      final ubs = legacyMatch.group(1)?.trim();
+      return (
+        ubsName: (ubs != null && ubs.isNotEmpty) ? ubs : null,
+        cleanedNotes: trimmed,
+      );
+    }
+
+    return (ubsName: null, cleanedNotes: trimmed);
   }
 
   static int _computeAgeFromBirthDate(String rawBirthDate) {
@@ -341,7 +360,7 @@ class QueueTicket extends Equatable {
     final createdAt = _parseInstantToBrazilTime(
       json['createdAt'] ?? json['created_at'],
     );
-    final scheduledAt = _parseScheduledWallClock(json['scheduledAt']);
+    final scheduledAt = _parseInstantToBrazilTime(json['scheduledAt']);
     final calledAt = _parseInstantToBrazilTime(
       json['calledAt'] ?? json['called_at'],
     );
@@ -421,6 +440,20 @@ class QueueTicket extends Equatable {
         (patientMap?['phone'] as String?) ??
         '';
 
+    final rawNotes =
+        (json['notes'] as String?) ?? (json['triage_notes'] as String?);
+    final extractedNotes = _extractUbsFromNotes(rawNotes);
+    final explicitUbs =
+        (json['unitName'] as String?)?.trim() ??
+        (json['unit'] as String?)?.trim() ??
+        (json['ubs_name'] as String?)?.trim();
+    final resolvedUbs = (explicitUbs != null && explicitUbs.isNotEmpty)
+        ? explicitUbs
+        : (extractedNotes.ubsName ?? fallbackUbs);
+    final resolvedNotes = extractedNotes.cleanedNotes.isNotEmpty
+        ? extractedNotes.cleanedNotes
+        : 'Acolhimento via FilaFácil UBS';
+
     return QueueTicket(
       id: id,
       patientId: json['patientId'] as String? ?? patientMap?['id'] as String?,
@@ -448,20 +481,14 @@ class QueueTicket extends Equatable {
       specialty: specialty,
       roomId: json['roomId'] as String? ?? roomRelMap?['id'] as String?,
       room: room,
-      ubsName:
-          (json['unitName'] as String?) ??
-          (json['ubs_name'] as String?) ??
-          fallbackUbs,
+      ubsName: resolvedUbs,
       scheduledDate: scheduledDate,
       scheduledDateIso: scheduledDateIso,
       scheduledTime: scheduledTime,
       priorityLabel: (rawPriorityLabel != null && rawPriorityLabel.isNotEmpty)
           ? rawPriorityLabel
           : priority.displayLabel,
-      triageNotes:
-          (json['notes'] as String?) ??
-          (json['triage_notes'] as String?) ??
-          'Acolhimento via FilaFácil UBS',
+      triageNotes: resolvedNotes,
       status: status,
       priority: priority,
       doctorName: doctorName,
@@ -511,8 +538,20 @@ class QueueTicket extends Equatable {
         'scheduledTime': scheduledTime.trim(),
         'selectedTime': scheduledTime.trim(),
       },
-      if (triageNotes.trim().isNotEmpty) 'notes': triageNotes.trim(),
+      if (triageNotes.trim().isNotEmpty || ubsName.trim().isNotEmpty)
+        'notes': _buildPersistedNotes(),
     };
+  }
+
+  /// Persiste a unidade UBS selecionada junto às observações em `notes` para que
+  /// sobreviva a recarregamentos da fila e do histórico (já que a tabela `tickets`
+  /// no backend Prisma ainda não possui coluna `unitName`).
+  String _buildPersistedNotes() {
+    final cleanUbs = ubsName.trim();
+    final cleanNotes = _extractUbsFromNotes(triageNotes).cleanedNotes;
+    if (cleanUbs.isEmpty) return cleanNotes;
+    if (cleanNotes.isEmpty) return 'Unidade: $cleanUbs';
+    return 'Unidade: $cleanUbs • $cleanNotes';
   }
 
   static String _defaultRoomForSpecialty(String specialty) {

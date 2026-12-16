@@ -270,6 +270,10 @@ class QueueNotifier extends Notifier<QueueState> {
           ? roomId.trim()
           : null;
 
+      final cleanNotes = notes.trim().isNotEmpty
+          ? notes.trim()
+          : 'Agendamento $scheduledDate às $scheduledTime';
+
       final draftTicket = QueueTicket(
         id: 'local-${DateTime.now().millisecondsSinceEpoch}',
         patientId: patientId,
@@ -291,9 +295,7 @@ class QueueNotifier extends Notifier<QueueState> {
         scheduledTime: scheduledTime,
         priorityLabel: priority.displayLabel,
         priority: priority,
-        triageNotes: notes.trim().isNotEmpty
-            ? notes.trim()
-            : 'Agendamento $scheduledDate às $scheduledTime ($ubsName)',
+        triageNotes: cleanNotes,
         status: QueueStatus.waiting,
       );
 
