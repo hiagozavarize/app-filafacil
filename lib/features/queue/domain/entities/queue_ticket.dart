@@ -124,6 +124,7 @@ class QueueTicket extends Equatable {
     required this.triageNotes,
     required this.status,
     this.patientId,
+    this.roomId,
     this.phone = '',
     this.scheduledDateIso,
     this.priority = TicketPriority.normal,
@@ -149,6 +150,7 @@ class QueueTicket extends Equatable {
   final String phone;
   final String susCard;
   final String specialty;
+  final String? roomId;
   final String room;
   final String ubsName;
   final String scheduledDate;
@@ -184,6 +186,7 @@ class QueueTicket extends Equatable {
     String? phone,
     String? susCard,
     String? specialty,
+    String? roomId,
     String? room,
     String? ubsName,
     String? scheduledDate,
@@ -215,6 +218,7 @@ class QueueTicket extends Equatable {
       phone: phone ?? this.phone,
       susCard: susCard ?? this.susCard,
       specialty: specialty ?? this.specialty,
+      roomId: roomId ?? this.roomId,
       room: room ?? this.room,
       ubsName: ubsName ?? this.ubsName,
       scheduledDate: scheduledDate ?? this.scheduledDate,
@@ -356,9 +360,11 @@ class QueueTicket extends Equatable {
         ? rawSpecialty
         : 'Clínica Geral';
 
+    final roomRelMap = json['roomRel'] as Map<String, dynamic>?;
     final rawRoom =
         (json['room'] as String?)?.trim() ??
-        (json['roomName'] as String?)?.trim();
+        (json['roomName'] as String?)?.trim() ??
+        (roomRelMap?['name'] as String?)?.trim();
     final room = (rawRoom != null && rawRoom.isNotEmpty)
         ? rawRoom
         : _defaultRoomForSpecialty(specialty);
@@ -440,6 +446,7 @@ class QueueTicket extends Equatable {
           (json['sus_card'] as String?) ??
           '',
       specialty: specialty,
+      roomId: json['roomId'] as String? ?? roomRelMap?['id'] as String?,
       room: room,
       ubsName:
           (json['unitName'] as String?) ??
@@ -493,6 +500,8 @@ class QueueTicket extends Equatable {
       if (specialty.trim().isNotEmpty) 'service': specialty.trim(),
       if (specialty.trim().isNotEmpty) 'specialty': specialty.trim(),
       if (ubsName.trim().isNotEmpty) 'unitName': ubsName.trim(),
+      if (roomId != null && roomId!.trim().isNotEmpty)
+        'roomId': roomId!.trim(),
       if (room.trim().isNotEmpty) 'room': room.trim(),
       if (scheduledDateIso != null && scheduledDateIso!.isNotEmpty) ...{
         'scheduledDate': scheduledDateIso,
@@ -530,6 +539,7 @@ class QueueTicket extends Equatable {
     phone,
     susCard,
     specialty,
+    roomId,
     room,
     ubsName,
     scheduledDate,

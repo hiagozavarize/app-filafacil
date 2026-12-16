@@ -249,6 +249,8 @@ class QueueNotifier extends Notifier<QueueState> {
     required String scheduledDate,
     required String scheduledTime,
     String? patientId,
+    String? roomId,
+    String? roomName,
     String? scheduledDateIso,
     String phone = '',
     String susCard = '',
@@ -261,7 +263,12 @@ class QueueNotifier extends Notifier<QueueState> {
           .where((t) => t.status.isActiveInQueue)
           .length;
       final nextPos = activeCount + 1;
-      final room = _resolveRoomForSpecialty(specialty);
+      final resolvedRoom = (roomName != null && roomName.trim().isNotEmpty)
+          ? roomName.trim()
+          : _resolveRoomForSpecialty(specialty);
+      final resolvedRoomId = (roomId != null && roomId.trim().isNotEmpty)
+          ? roomId.trim()
+          : null;
 
       final draftTicket = QueueTicket(
         id: 'local-${DateTime.now().millisecondsSinceEpoch}',
@@ -276,7 +283,8 @@ class QueueNotifier extends Notifier<QueueState> {
         phone: formatPhoneBr(phone),
         susCard: susCard.trim(),
         specialty: specialty,
-        room: room,
+        roomId: resolvedRoomId,
+        room: resolvedRoom,
         ubsName: ubsName,
         scheduledDate: scheduledDate,
         scheduledDateIso: scheduledDateIso,
@@ -296,7 +304,8 @@ class QueueNotifier extends Notifier<QueueState> {
             ? created.positionNumber
             : nextPos,
         ubsName: ubsName,
-        room: created.room.isNotEmpty ? created.room : room,
+        roomId: created.roomId ?? resolvedRoomId,
+        room: created.room.isNotEmpty ? created.room : resolvedRoom,
         phone: created.phone.isNotEmpty ? created.phone : formattedPhone,
         scheduledDate: scheduledDate,
         scheduledDateIso: scheduledDateIso,

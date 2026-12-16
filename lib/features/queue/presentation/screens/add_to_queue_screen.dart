@@ -14,6 +14,7 @@ import '../../../../core/widgets/ubs_select_field.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/entities/patient.dart';
 import '../../domain/entities/queue_ticket.dart';
+import '../../domain/entities/room.dart';
 import '../providers/queue_provider.dart';
 
 /// 06. `menu inicial - adicionar na fila` (Node `11:247` / `92:43` no Figma).
@@ -40,6 +41,9 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   late DateTime _selectedDate;
   late DateTime _displayedMonth;
   late String _selectedUbs;
+  String? _selectedRoomId;
+  String? _selectedRoomName;
+  bool _userManuallyPickedRoom = false;
   String _selectedTime = '08:00';
   bool _isSearchingCadsus = false;
   bool _hasSearchedCadsus = false;
@@ -138,6 +142,157 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
     _nameController.addListener(() {
       if (mounted) setState(() {});
     });
+    Future<void>.microtask(() {
+      if (!mounted) return;
+      final current = ref.read(queueProvider);
+      if (current.rooms.isEmpty || !current.hasLoadedOnce) {
+        ref.read(queueProvider.notifier).loadQueue(silent: true);
+      }
+    });
+  }
+
+  static String _normalizeText(String input) {
+    return input
+        .toLowerCase()
+        .trim()
+        .replaceAll('á', 'a')
+        .replaceAll('à', 'a')
+        .replaceAll('ã', 'a')
+        .replaceAll('â', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('ê', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ô', 'o')
+        .replaceAll('õ', 'o')
+        .replaceAll('ú', 'u')
+        .replaceAll('ç', 'c');
+  }
+
+  static bool _matchesSpecialty(Room room, String specialty) {
+    final roomSpec = _normalizeText(room.specialty);
+    final target = _normalizeText(specialty);
+    if (roomSpec.contains(target) || target.contains(roomSpec)) return true;
+    if (target.contains('clinica') && roomSpec.contains('clinico')) return true;
+    if (target.contains('odont') && roomSpec.contains('dent')) return true;
+    return false;
+  }
+
+  static bool _ticketMatchesRoom(QueueTicket ticket, Room room) {
+    if (ticket.roomId != null &&
+        ticket.roomId!.trim().isNotEmpty &&
+        room.id.trim().isNotEmpty &&
+        ticket.roomId!.trim() == room.id.trim()) {
+      return true;
+    }
+    return _normalizeText(ticket.room) == _normalizeText(room.name);
+  }
+
+  List<_RoomOption> _buildRoomOptions(QueueState queueState) {
+    final sourceRooms = queueState.rooms.isNotEmpty
+        ? queueState.rooms
+        : Room.defaultFallbackRooms;
+    final dateIso = _formatDateIso(_selectedDate);
+    final dateLabel = _formatDateLabel(_selectedDate);
+
+    final options = sourceRooms.map((room) {
+      final activeTicketsInRoom = queueState.tickets.where(
+        (t) => t.status.isActiveInQueue && _ticketMatchesRoom(t, room),
+      );
+      final inAttendanceNow = activeTicketsInRoom.any(
+        (t) =>
+            t.status == QueueStatus.inAttendance ||
+            t.status == QueueStatus.called,
+      );
+      final waitingCount = activeTicketsInRoom
+          .where(
+            (t) =>
+                t.status == QueueStatus.waiting || t.status == QueueStatus.next,
+          )
+          .length;
+      final hasSlotConflict = activeTicketsInRoom.any((t) {
+        final sameTime = t.scheduledTime.trim() == _selectedTime.trim();
+        if (!sameTime) return false;
+        final sameIso =
+            t.scheduledDateIso != null && t.scheduledDateIso == dateIso;
+        final sameLabel = t.scheduledDate.trim() == dateLabel;
+        return sameIso || sameLabel;
+      });
+
+      final matchesSpec = _matchesSpecialty(room, _selectedSpecialty);
+      if (!room.isAvailable) {
+        return _RoomOption(
+          room: room,
+          availability: _RoomAvailability.unavailable,
+          statusBadge: 'Indisponível',
+          waitingCount: waitingCount,
+          matchesSpecialty: matchesSpec,
+          unavailableReason: '${room.name} está indisponível no momento.',
+        );
+      }
+      if (hasSlotConflict) {
+        return _RoomOption(
+          room: room,
+          availability: _RoomAvailability.unavailable,
+          statusBadge: 'Ocupada $_selectedTime',
+          waitingCount: waitingCount,
+          matchesSpecialty: matchesSpec,
+          unavailableReason:
+              '${room.name} já possui agendamento às $_selectedTime em $dateLabel.',
+        );
+      }
+      if (inAttendanceNow) {
+        return _RoomOption(
+          room: room,
+          availability: _RoomAvailability.busyNow,
+          statusBadge: 'Em atendimento',
+          waitingCount: waitingCount,
+          matchesSpecialty: matchesSpec,
+        );
+      }
+      return _RoomOption(
+        room: room,
+        availability: _RoomAvailability.available,
+        statusBadge: 'Disponível',
+        waitingCount: waitingCount,
+        matchesSpecialty: matchesSpec,
+      );
+    }).toList();
+
+    options.sort((a, b) {
+      if (a.isSelectable != b.isSelectable) {
+        return a.isSelectable ? -1 : 1;
+      }
+      if (a.matchesSpecialty != b.matchesSpecialty) {
+        return a.matchesSpecialty ? -1 : 1;
+      }
+      if (a.availability != b.availability) {
+        return a.availability.index.compareTo(b.availability.index);
+      }
+      return a.waitingCount.compareTo(b.waitingCount);
+    });
+    return options;
+  }
+
+  _RoomOption? _resolveSelectedRoomOption(List<_RoomOption> options) {
+    if (_userManuallyPickedRoom && _selectedRoomName != null) {
+      for (final opt in options) {
+        final sameId =
+            _selectedRoomId != null &&
+            _selectedRoomId!.isNotEmpty &&
+            opt.room.id == _selectedRoomId;
+        final sameName =
+            _normalizeText(opt.room.name) ==
+            _normalizeText(_selectedRoomName!);
+        if ((sameId || sameName) && opt.isSelectable) {
+          return opt;
+        }
+      }
+    }
+    for (final opt in options) {
+      if (opt.isSelectable) return opt;
+    }
+    return null;
   }
 
   @override
@@ -246,6 +401,19 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
 
     final dateLabel = _formatDateLabel(_selectedDate);
     final scheduledDateIso = _formatDateIso(_selectedDate);
+    final roomOptions = _buildRoomOptions(ref.read(queueProvider));
+    final activeRoom = _resolveSelectedRoomOption(roomOptions);
+    if (activeRoom == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nenhuma sala/consultório disponível para esta data e horário. Escolha outro horário.',
+          ),
+          backgroundColor: AppColors.vermelho,
+        ),
+      );
+      return;
+    }
 
     final created = await ref
         .read(queueProvider.notifier)
@@ -258,6 +426,8 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
           birthDate: rawBirth,
           specialty: _selectedSpecialty,
           ubsName: _selectedUbs,
+          roomId: activeRoom.room.id.isNotEmpty ? activeRoom.room.id : null,
+          roomName: activeRoom.room.name,
           scheduledDate: dateLabel,
           scheduledDateIso: scheduledDateIso,
           scheduledTime: _selectedTime,
@@ -289,12 +459,11 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
   Widget build(BuildContext context) {
     final agent = ref.watch(authProvider).agent;
     final queueState = ref.watch(queueProvider);
-    final room = switch (_selectedSpecialty) {
-      'Pediatria' => 'Consultorio 04',
-      'Ginecologia' => 'Consultorio 03',
-      'Odontologia' => 'Consultorio 02',
-      _ => 'Consultorio 01',
-    };
+    final roomOptions = _buildRoomOptions(queueState);
+    final activeRoomOption = _resolveSelectedRoomOption(roomOptions);
+    final availableRoomsCount = roomOptions.where((o) => o.isSelectable).length;
+    final selectedRoomLabel =
+        activeRoomOption?.room.name ?? 'Nenhuma sala disponível';
 
     return Scaffold(
       appBar: FilaFacilHeader(
@@ -548,8 +717,10 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                       width: 290,
                       height: 56,
                       child: ElevatedButton(
-                        onPressed: () =>
-                            setState(() => _selectedSpecialty = spec),
+                        onPressed: () => setState(() {
+                          _selectedSpecialty = spec;
+                          _userManuallyPickedRoom = false;
+                        }),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: isSelected
                               ? AppColors.azulUbs
@@ -678,7 +849,79 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                // Card 6: Resumo
+                // Card 6: Sala / Consultório (por disponibilidade)
+                SectionCard(
+                  title: 'Sala / Consultório',
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$availableRoomsCount de ${roomOptions.length} salas disponíveis para $_selectedTime',
+                            style: AppTextStyles.caption.copyWith(
+                              color: availableRoomsCount > 0
+                                  ? AppColors.verdeSucesso
+                                  : AppColors.vermelho,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('refresh_rooms_button'),
+                          tooltip: 'Atualizar disponibilidade das salas',
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            size: 18,
+                            color: AppColors.azulUbs,
+                          ),
+                          onPressed: () => ref
+                              .read(queueProvider.notifier)
+                              .loadQueue(silent: true),
+                        ),
+                      ],
+                    ),
+                    ...roomOptions.map((option) {
+                      final isSelected =
+                          activeRoomOption != null &&
+                          activeRoomOption.room == option.room;
+                      return _RoomOptionCard(
+                        key: ValueKey<String>(
+                          'room_option_${option.room.name}',
+                        ),
+                        option: option,
+                        isSelected: isSelected,
+                        onTap: () {
+                          if (!option.isSelectable) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  option.unavailableReason ??
+                                      'Esta sala não está disponível no momento.',
+                                ),
+                                backgroundColor: AppColors.vermelho,
+                              ),
+                            );
+                            return;
+                          }
+                          setState(() {
+                            _selectedRoomId = option.room.id;
+                            _selectedRoomName = option.room.name;
+                            _userManuallyPickedRoom = true;
+                          });
+                        },
+                      );
+                    }),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                // Card 7: Resumo
                 SectionCard(
                   title: 'Resumo',
                   children: [
@@ -704,9 +947,13 @@ class _AddToQueueScreenState extends ConsumerState<AddToQueueScreen> {
                     ),
                     _SummaryRow(label: 'Horário:', value: _selectedTime),
                     _SummaryRow(
-                      label: 'Local:',
-                      value: '$_selectedUbs • $room',
+                      label: 'Sala:',
+                      value: selectedRoomLabel,
+                      valueColor: activeRoomOption != null
+                          ? AppColors.azulUbs
+                          : AppColors.vermelho,
                     ),
+                    _SummaryRow(label: 'Local:', value: _selectedUbs),
                     const SizedBox(height: 6),
                     FilaFacilButton(
                       label: 'Emitir Senha na Fila',
@@ -1007,6 +1254,176 @@ class _CadsusPatientResultTile extends StatelessWidget {
               size: 22,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _RoomAvailability { available, busyNow, unavailable }
+
+class _RoomOption {
+  const _RoomOption({
+    required this.room,
+    required this.availability,
+    required this.statusBadge,
+    required this.waitingCount,
+    required this.matchesSpecialty,
+    this.unavailableReason,
+  });
+
+  final Room room;
+  final _RoomAvailability availability;
+  final String statusBadge;
+  final int waitingCount;
+  final bool matchesSpecialty;
+  final String? unavailableReason;
+
+  bool get isSelectable => availability != _RoomAvailability.unavailable;
+}
+
+class _RoomOptionCard extends StatelessWidget {
+  const _RoomOptionCard({
+    super.key,
+    required this.option,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final _RoomOption option;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = option.room;
+    final (badgeBg, badgeFg) = switch (option.availability) {
+      _RoomAvailability.available => (
+        AppColors.verdeClaro,
+        AppColors.verdeSucesso,
+      ),
+      _RoomAvailability.busyNow => (
+        AppColors.amarelo.withValues(alpha: 0.22),
+        AppColors.azulProfundo,
+      ),
+      _RoomAvailability.unavailable => (
+        AppColors.vermelho.withValues(alpha: 0.12),
+        AppColors.vermelho,
+      ),
+    };
+
+    final borderColor = !option.isSelectable
+        ? AppColors.cinzaEscuro.withValues(alpha: 0.2)
+        : isSelected
+        ? AppColors.azulUbs
+        : AppColors.azulClaro;
+
+    final cardBg = !option.isSelectable
+        ? AppColors.cinzaClaro.withValues(alpha: 0.7)
+        : isSelected
+        ? AppColors.azulUbs.withValues(alpha: 0.08)
+        : AppColors.branco;
+
+    final subtitleParts = <String>[
+      room.specialty,
+      if (room.currentDoctor != null && room.currentDoctor!.isNotEmpty)
+        room.currentDoctor!,
+      if (option.waitingCount > 0) '${option.waitingCount} na fila',
+    ];
+
+    return Material(
+      color: cardBg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: borderColor,
+              width: isSelected ? 1.5 : 0.9,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    !option.isSelectable
+                        ? Icons.block_rounded
+                        : isSelected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    size: 19,
+                    color: !option.isSelectable
+                        ? AppColors.vermelho
+                        : isSelected
+                        ? AppColors.azulUbs
+                        : AppColors.cinzaEscuro.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      room.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: option.isSelectable
+                            ? AppColors.azulProfundo
+                            : AppColors.cinzaEscuro.withValues(alpha: 0.55),
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    flex: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        option.statusBadge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: badgeFg,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (subtitleParts.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Padding(
+                  padding: const EdgeInsets.only(left: 27),
+                  child: Text(
+                    subtitleParts.join(' • '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.cinzaEscuro.withValues(
+                        alpha: option.isSelectable ? 0.8 : 0.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

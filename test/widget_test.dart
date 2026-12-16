@@ -13,6 +13,7 @@ import 'package:filafacil_ubs/features/history/presentation/providers/history_pr
 import 'package:filafacil_ubs/features/home/presentation/screens/home_screen.dart';
 import 'package:filafacil_ubs/features/queue/data/repositories/queue_repository.dart';
 import 'package:filafacil_ubs/features/queue/domain/entities/queue_ticket.dart';
+import 'package:filafacil_ubs/features/queue/domain/entities/room.dart';
 import 'package:filafacil_ubs/features/queue/presentation/providers/queue_provider.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/add_to_queue_screen.dart';
 import 'package:filafacil_ubs/features/queue/presentation/screens/consult_queue_screen.dart';
@@ -527,7 +528,10 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(
-        find.text('UBS Cafeteira (Maria das Graças Viana)'),
+        find.descendant(
+          of: find.byKey(const Key('ubs_select_tap')),
+          matching: find.text('UBS Cafeteira (Maria das Graças Viana)'),
+        ),
         findsOneWidget,
       );
     },
@@ -838,4 +842,140 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'AddToQueueScreen permite escolher sala/consultório disponível e bloqueia salas indisponíveis',
+    (WidgetTester tester) async {
+      // 1. Verifica mapeamento do formato real de /api/rooms do backend Prisma
+      final parsedRoom = Room.fromJson(const <String, dynamic>{
+        'id': 'room-ped-1',
+        'name': 'Consultório 04',
+        'label': 'Consultório Pediátrico',
+        'defaultService': 'PEDIATRIA',
+        'assignedProfessional': 'Dra. Helena Silva',
+      });
+      expect(parsedRoom.specialty, 'Pediatria');
+      expect(parsedRoom.currentDoctor, 'Dra. Helena Silva');
+      expect(parsedRoom.isAvailable, isTrue);
+
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final customRepo = _CustomRoomsQueueRepository();
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+          queueRepositoryProvider.overrideWithValue(customRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final router = GoRouter(
+        initialLocation: '/add-to-queue',
+        routes: [
+          GoRoute(
+            path: '/add-to-queue',
+            builder: (_, _) => const AddToQueueScreen(),
+          ),
+          GoRoute(
+            path: '/ticket-receipt',
+            builder: (_, _) => const TicketReceiptScreen(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Preenche nome do paciente
+      await tester.enterText(
+        find.byType(TextField).at(1),
+        'Luciana Pereira Silva',
+      );
+      await tester.pump();
+
+      // Sala indisponível deve aparecer marcada como Indisponível e bloquear seleção
+      final unavailableCard = find.byKey(
+        const ValueKey<String>('room_option_Consultório 02'),
+      );
+      await tester.ensureVisible(unavailableCard);
+      await tester.pumpAndSettle();
+      expect(find.text('Indisponível'), findsOneWidget);
+      await tester.tap(unavailableCard);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('está indisponível no momento'),
+        findsOneWidget,
+      );
+
+      // Seleciona uma sala disponível específica (Consultório 03)
+      final availableCard = find.byKey(
+        const ValueKey<String>('room_option_Consultório 03'),
+      );
+      await tester.ensureVisible(availableCard);
+      await tester.pumpAndSettle();
+      await tester.tap(availableCard);
+      await tester.pumpAndSettle();
+
+      // Aguarda o SnackBar de sala indisponível fechar antes de clicar no botão no rodapé
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      // Emite a senha e confirma que roomId e room selecionados foram salvos
+      final submitBtn = find.text('Emitir Senha na Fila');
+      await tester.ensureVisible(submitBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(submitBtn);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      if (find.text('OK').evaluate().isNotEmpty) {
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      final saved = container.read(queueProvider).latestCreatedTicket;
+      expect(saved, isNotNull);
+      expect(saved!.room, 'Consultório 03');
+      expect(saved.roomId, 'r-03');
+      expect(saved.toCreateTicketPayload()['roomId'], 'r-03');
+      expect(saved.toCreateTicketPayload()['room'], 'Consultório 03');
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _CustomRoomsQueueRepository extends MockQueueRepository {
+  @override
+  Future<List<Room>> getRooms() async => const <Room>[
+    Room(
+      id: 'r-01',
+      name: 'Consultório 01',
+      specialty: 'Clínica Geral',
+      status: 'DISPONIVEL',
+      currentDoctor: 'Dra. Juliana',
+    ),
+    Room(
+      id: 'r-02',
+      name: 'Consultório 02',
+      specialty: 'Clínica Geral',
+      status: 'OCUPADA',
+      currentDoctor: 'Dr. Marcos',
+    ),
+    Room(
+      id: 'r-03',
+      name: 'Consultório 03',
+      specialty: 'Ginecologia',
+      status: 'DISPONIVEL',
+      currentDoctor: 'Dra. Patrícia',
+    ),
+  ];
 }
