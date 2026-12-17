@@ -2,8 +2,10 @@ package br.com.filafacil.filafacil_ubs
 
 import android.content.ContentValues
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,15 +14,25 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "br.com.filafacil.filafacil_ubs/downloads"
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Protege telas com dados sensíveis de saúde (LGPD) contra capturas
+        // de tela não autorizadas e miniaturas no alternador de apps recentes.
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "saveToDownloads") {
-                    val fileName = call.argument<String>("fileName")
+                    val rawFileName = call.argument<String>("fileName")
                     val mimeType = call.argument<String>("mimeType") ?: "application/octet-stream"
                     val bytes = call.argument<ByteArray>("bytes")
-                    if (fileName.isNullOrBlank() || bytes == null) {
+                    if (rawFileName.isNullOrBlank() || bytes == null) {
                         result.error(
                             "INVALID_ARGS",
                             "Nome do arquivo e conteúdo são obrigatórios.",
@@ -28,16 +40,29 @@ class MainActivity : FlutterActivity() {
                         )
                         return@setMethodCallHandler
                     }
+                    val safeFileName = sanitizeFileName(rawFileName)
                     try {
-                        val savedLocation = saveFileToDownloads(fileName, mimeType, bytes)
+                        val savedLocation = saveFileToDownloads(safeFileName, mimeType, bytes)
                         result.success(savedLocation)
                     } catch (e: Exception) {
-                        result.error("SAVE_FAILED", e.message, null)
+                        result.error("SAVE_FAILED", "Falha ao salvar o arquivo na pasta Downloads.", null)
                     }
                 } else {
                     result.notImplemented()
                 }
             }
+    }
+
+    private fun sanitizeFileName(raw: String): String {
+        val baseName = File(raw.replace('\\', '/')).name.trim()
+        val cleaned = baseName
+            .replace(Regex("\\.\\.+"), "_")
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") {
+            "relatorio_filafacil.dat"
+        } else {
+            cleaned
+        }
     }
 
     private fun saveFileToDownloads(fileName: String, mimeType: String, bytes: ByteArray): String {

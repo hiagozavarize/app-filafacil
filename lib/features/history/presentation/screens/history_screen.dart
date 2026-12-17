@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/privacy_mask.dart';
 import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/section_card.dart';
@@ -59,7 +60,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               const SizedBox(height: 12),
               _AuditRow(label: 'Paciente', value: detailed.patientName),
               if (detailed.cpf.isNotEmpty)
-                _AuditRow(label: 'CPF', value: detailed.cpf),
+                _AuditRow(
+                  label: 'CPF',
+                  value: PrivacyMask.maskCpf(detailed.cpf),
+                ),
               _AuditRow(label: 'Status', value: detailed.status.label),
               _AuditRow(
                 label: 'Especialidade',

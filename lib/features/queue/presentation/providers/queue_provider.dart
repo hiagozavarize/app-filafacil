@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/utils/input_formatters.dart';
+import '../../../../core/widgets/ubs_select_field.dart';
 import '../../data/repositories/queue_repository.dart';
 import '../../domain/entities/patient.dart';
 import '../../domain/entities/queue_ticket.dart';
@@ -11,7 +12,7 @@ class QueueState {
   const QueueState({
     required this.tickets,
     this.rooms = const <Room>[],
-    this.selectedUbs = 'UBS Centro',
+    this.selectedUbs = kAllUbsOption,
     this.selectedSpecialty = 'Todos',
     this.searchQuery = '',
     this.latestCreatedTicket,
@@ -34,23 +35,70 @@ class QueueState {
   final bool hasLoadedOnce;
   final String? errorMessage;
 
-  /// Pacientes ativos na fila (Em Atendimento, Chamado, Próximo ou Aguardando) filtrados.
+  bool get isFilteringBySpecificUbs => !isAllUbsSelection(selectedUbs);
+
+  /// Verifica se a senha pertence à UBS selecionada no filtro (ou se "Todas as Unidades" está ativo).
+  bool matchesSelectedUbs(QueueTicket ticket) {
+    if (isAllUbsSelection(selectedUbs)) return true;
+    return normalizeUbsName(ticket.ubsName) == normalizeUbsName(selectedUbs);
+  }
+
+  /// Pacientes ativos na fila filtrados apenas pela UBS selecionada.
+  List<QueueTicket> get ubsFilteredActiveTickets => tickets
+      .where((t) => t.status.isActiveInQueue && matchesSelectedUbs(t))
+      .toList();
+
+  /// Pacientes ativos na fila (Em Atendimento, Chamado, Próximo ou Aguardando) filtrados por UBS, especialidade e busca.
   List<QueueTicket> get activeFilteredTickets {
-    final q = searchQuery.trim().toLowerCase();
-    return tickets.where((t) {
-      if (!t.status.isActiveInQueue) return false;
+    final q = _normalize(searchQuery.trim());
+    return ubsFilteredActiveTickets.where((t) {
       final matchSpec =
           selectedSpecialty == 'Todos' ||
           _normalize(t.specialty).contains(_normalize(selectedSpecialty));
       final matchQuery =
           q.isEmpty ||
-          t.patientName.toLowerCase().contains(q) ||
+          _normalize(t.patientName).contains(q) ||
           t.cpf.toLowerCase().contains(q) ||
           t.ticketCode.toLowerCase().contains(q) ||
-          t.susCard.toLowerCase().contains(q);
+          t.susCard.toLowerCase().contains(q) ||
+          _normalize(t.ubsName).contains(q);
       return matchSpec && matchQuery;
     }).toList();
   }
+
+  /// Quantidade de pacientes ativos agrupados por UBS (para badges e chips rápidos).
+  Map<String, int> get activeCountByUbs {
+    final counts = <String, int>{};
+    final canonicalNames = <String, String>{};
+    for (final unit in kImperatrizUbsCatalog) {
+      canonicalNames[normalizeUbsName(unit.name)] = unit.name;
+    }
+
+    for (final ticket in tickets) {
+      if (!ticket.status.isActiveInQueue) continue;
+      final rawName = ticket.ubsName.trim().isEmpty
+          ? 'UBS Centro'
+          : ticket.ubsName.trim();
+      final norm = normalizeUbsName(rawName);
+      final displayName = canonicalNames[norm] ?? rawName;
+      counts[displayName] = (counts[displayName] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  int get filteredUbsWaitingCount => ubsFilteredActiveTickets
+      .where(
+        (t) => t.status == QueueStatus.waiting || t.status == QueueStatus.next,
+      )
+      .length;
+
+  int get filteredUbsInAttendanceCount => ubsFilteredActiveTickets
+      .where(
+        (t) =>
+            t.status == QueueStatus.inAttendance ||
+            t.status == QueueStatus.called,
+      )
+      .length;
 
   int get waitingCount => tickets
       .where(
@@ -86,15 +134,7 @@ class QueueState {
   }
 
   static String _normalize(String s) {
-    return s
-        .toLowerCase()
-        .replaceAll('í', 'i')
-        .replaceAll('á', 'a')
-        .replaceAll('é', 'e')
-        .replaceAll('ó', 'o')
-        .replaceAll('ú', 'u')
-        .replaceAll('ã', 'a')
-        .replaceAll('ç', 'c');
+    return normalizeUbsName(s);
   }
 
   QueueState copyWith({
@@ -229,6 +269,11 @@ class QueueNotifier extends Notifier<QueueState> {
       selectedCallTicket: ticket,
       latestCreatedTicket: ticket,
     );
+  }
+
+  /// Limpa todos os dados de pacientes/senhas carregados em memória ao encerrar a sessão.
+  void clearSessionData() {
+    state = const QueueState(tickets: <QueueTicket>[]);
   }
 
   Future<List<Patient>> searchPatients(String query) async {

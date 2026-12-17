@@ -1,21 +1,27 @@
-import 'dart:typed_data';
-
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
 
 import '../config/env_config.dart';
 import '../errors/app_exception.dart';
 import '../storage/secure_storage_service.dart';
+import '../utils/privacy_mask.dart';
 
 /// Cliente HTTP centralizado (Dio) configurado com autenticação Bearer JWT,
-/// logs estruturados e tratamento padronizado de respostas e erros da API FilaFácil UBS.
+/// logs seguros (desabilitados em produção e sem parâmetros sensíveis) e
+/// tratamento padronizado de respostas e erros da API FilaFácil UBS.
 class ApiClient {
   ApiClient({
     required Dio dio,
     required SecureStorageService secureStorage,
     Logger? logger,
-  }) : _logger = logger ?? Logger(printer: PrettyPrinter(methodCount: 0)) {
+  }) : _logger =
+           logger ??
+           Logger(
+             level: kDebugMode ? Level.debug : Level.off,
+             printer: PrettyPrinter(methodCount: 0),
+           ) {
     _dio = dio;
     _secureStorage = secureStorage;
     _configureInterceptors();
@@ -41,19 +47,26 @@ class ApiClient {
           if (options.data != null) {
             options.headers['Content-Type'] = 'application/json';
           }
-          _logger.d('[API REQ] ${options.method} ${options.uri}');
+          if (kDebugMode) {
+            // Registra apenas o método e o caminho (nunca query params, headers ou body).
+            _logger.d('[API REQ] ${options.method} ${options.path}');
+          }
           handler.next(options);
         },
         onResponse: (response, handler) {
-          _logger.d(
-            '[API RES] ${response.statusCode} ${response.requestOptions.path}',
-          );
+          if (kDebugMode) {
+            _logger.d(
+              '[API RES] ${response.statusCode} ${response.requestOptions.path}',
+            );
+          }
           handler.next(response);
         },
         onError: (error, handler) async {
-          _logger.e(
-            '[API ERR] ${error.response?.statusCode} ${error.requestOptions.path}: ${error.message}',
-          );
+          if (kDebugMode) {
+            _logger.e(
+              '[API ERR] ${error.response?.statusCode ?? error.type.name} ${error.requestOptions.path}',
+            );
+          }
           if (error.response?.statusCode == 401 &&
               !error.requestOptions.path.contains('/auth/login')) {
             await _secureStorage.clearAuthSession();
@@ -242,13 +255,8 @@ class ApiClient {
       serverMessage = data.trim();
     }
 
-    // Simplifica mensagens técnicas longas do Prisma/banco de dados para exibição ao usuário.
-    if (serverMessage != null &&
-        (serverMessage.contains('Can\'t reach database server') ||
-            serverMessage.contains('Invalid `prisma.'))) {
-      serverMessage =
-          'Serviço temporariamente indisponível: o servidor não conseguiu conectar ao banco de dados.';
-    }
+    // Sanitiza mensagens técnicas (Prisma/SQL/HTML/tokens) antes de exibir ao usuário.
+    serverMessage = PrivacyMask.sanitizeErrorMessage(serverMessage);
 
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.receiveTimeout ||
@@ -269,12 +277,10 @@ class ApiClient {
       ),
       400 || 409 || 422 => ValidationException(
         message: serverMessage ?? 'Dados inválidos enviados na requisição.',
-        details: data,
       ),
       _ => ServerException(
         message: serverMessage ?? 'Erro inesperado na comunicação com a API.',
         statusCode: statusCode,
-        details: data,
       ),
     };
   }
@@ -283,7 +289,7 @@ class ApiClient {
 final dioProvider = Provider<Dio>((ref) {
   return Dio(
     BaseOptions(
-      baseUrl: EnvConfig.apiBaseUrl,
+      baseUrl: EnvConfig.validatedApiBaseUrl,
       connectTimeout: EnvConfig.connectTimeout,
       receiveTimeout: EnvConfig.receiveTimeout,
     ),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -28,12 +29,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    final prefillMock = kDebugMode && EnvConfig.useMockBackend;
     _loginController = TextEditingController(
-      text: EnvConfig.useMockBackend ? '042.891.653-20' : '',
+      text: prefillMock ? 'demo@saude.ubs.gov.br' : '',
     );
-    _passwordController = TextEditingController(
-      text: EnvConfig.useMockBackend ? '123456' : '',
-    );
+    _passwordController = TextEditingController();
   }
 
   @override

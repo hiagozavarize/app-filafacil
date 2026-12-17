@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Configuração central de ambiente para conexão com a API REST do FilaFácil UBS.
 ///
 /// Por padrão o aplicativo se conecta à API em produção no Render:
@@ -6,7 +8,7 @@
 /// Para usar o modo offline (dados mockados) durante desenvolvimento:
 /// `flutter run --dart-define=USE_MOCK_BACKEND=true`
 ///
-/// Para apontar para um servidor local:
+/// Para apontar para um servidor local (somente em modo debug):
 /// `flutter run --dart-define=API_BASE_URL=http://localhost:3001`
 final class EnvConfig {
   const EnvConfig._();
@@ -29,6 +31,18 @@ final class EnvConfig {
     'WS_BASE_URL',
     defaultValue: 'wss://backend-filafacil.onrender.com',
   );
+
+  /// Valida que builds de produção (release) utilizam exclusivamente HTTPS,
+  /// impedindo tráfego de credenciais e dados de saúde em texto plano.
+  static String get validatedApiBaseUrl {
+    final uri = Uri.tryParse(apiBaseUrl.trim());
+    if (kReleaseMode && (uri == null || uri.scheme != 'https')) {
+      throw StateError(
+        'Configuração insegura: API_BASE_URL deve usar HTTPS em produção.',
+      );
+    }
+    return apiBaseUrl;
+  }
 
   /// Timeout de conexão HTTP (dimensionado para suportar cold-start no Render).
   static const Duration connectTimeout = Duration(seconds: 45);

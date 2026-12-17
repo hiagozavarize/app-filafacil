@@ -42,6 +42,8 @@ class AuthPlaceholderField extends StatelessWidget {
             child: TextField(
               controller: controller,
               obscureText: obscureText,
+              autocorrect: !obscureText,
+              enableSuggestions: !obscureText,
               keyboardType: keyboardType,
               inputFormatters: inputFormatters,
               textAlignVertical: suffixIcon != null

@@ -127,16 +127,30 @@ class HealthAgent extends Equatable {
     };
   }
 
-  static const HealthAgent defaultMock = HealthAgent(
-    id: 'agent-01',
-    name: 'Hiago Zavarize',
-    cpf: '042.891.653-20',
-    email: 'hiago.zavarize@saude.ubs.gov.br',
-    phone: '(99) 98412-5590',
-    cns: '704.8921.3301',
+  /// Estado neutro sem dados pessoais para sessões não autenticadas.
+  static const HealthAgent empty = HealthAgent(
+    id: '',
+    name: 'Profissional SUS',
+    cpf: '',
+    email: '',
+    phone: '',
+    cns: '',
     role: 'RECEPCAO',
     assignedUbs: 'UBS Centro',
-    registration: 'SUS-MA 00412',
+    registration: '',
+  );
+
+  /// Dados fictícios exclusivos para testes unitários e modo offline (`USE_MOCK_BACKEND=true`).
+  static const HealthAgent defaultMock = HealthAgent(
+    id: 'agent-01',
+    name: 'Profissional Demonstração',
+    cpf: '000.000.000-00',
+    email: 'demo@saude.ubs.gov.br',
+    phone: '(99) 90000-0000',
+    cns: '700000000000000',
+    role: 'RECEPCAO',
+    assignedUbs: 'UBS Centro',
+    registration: 'SUS-MA 00000',
   );
 
   @override

@@ -162,6 +162,11 @@ class HistoryNotifier extends Notifier<HistoryState> {
       subject: 'Histórico de Atendimentos FilaFácil UBS',
     );
   }
+
+  /// Limpa registros sensíveis de histórico em memória ao encerrar a sessão.
+  void clearSessionData() {
+    state = const HistoryState();
+  }
 }
 
 final historyProvider = NotifierProvider<HistoryNotifier, HistoryState>(

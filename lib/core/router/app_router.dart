@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/providers/auth_provider.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/profile_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
@@ -13,10 +15,31 @@ import '../../features/queue/presentation/screens/patient_call_screen.dart';
 import '../../features/queue/presentation/screens/ticket_receipt_screen.dart';
 import '../../features/stats/presentation/screens/stats_screen.dart';
 
-/// Roteador declarativo (`GoRouter`) mapeando todas as 11 telas do fluxo completo no Figma.
+const Set<String> _publicRoutes = <String>{'/', '/login', '/register'};
+
+/// Roteador declarativo (`GoRouter`) com guarda de autenticação para impedir
+/// acesso não autenticado às rotas internas que exibem dados de pacientes.
 final appRouterProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final authListenable = ValueNotifier<bool>(
+    ref.read(authProvider).isAuthenticated,
+  );
+  ref.listen<bool>(
+    authProvider.select((s) => s.isAuthenticated),
+    (_, next) => authListenable.value = next,
+  );
+
+  final router = GoRouter(
     initialLocation: '/',
+    refreshListenable: authListenable,
+    redirect: (context, state) {
+      final isAuthenticated = ref.read(authProvider).isAuthenticated;
+      final location = state.matchedLocation;
+      final isPublic = _publicRoutes.contains(location);
+      if (!isAuthenticated && !isPublic) {
+        return '/login';
+      }
+      return null;
+    },
     routes: <RouteBase>[
       GoRoute(
         path: '/',
@@ -75,5 +98,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(() {
+    router.dispose();
+    authListenable.dispose();
+  });
+
+  return router;
 });
 

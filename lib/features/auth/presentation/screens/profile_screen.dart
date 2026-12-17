@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/privacy_mask.dart';
 import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/filafacil_text_field.dart';
@@ -34,7 +35,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.initState();
     final agent = ref.read(authProvider).agent;
     _nameController = TextEditingController(text: agent.name);
-    _cpfController = TextEditingController(text: agent.cpf);
+    _cpfController = TextEditingController(text: PrivacyMask.maskCpf(agent.cpf));
     _emailController = TextEditingController(text: agent.email);
     _phoneController = TextEditingController(text: agent.phone);
     _registrationController = TextEditingController(text: agent.registration);
@@ -49,7 +50,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final agent = ref.read(authProvider).agent;
     setState(() {
       _nameController.text = agent.name;
-      _cpfController.text = agent.cpf;
+      _cpfController.text = PrivacyMask.maskCpf(agent.cpf);
       _emailController.text = agent.email;
       _phoneController.text = agent.phone;
       _registrationController.text = agent.registration;
@@ -156,7 +157,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       child: Text(
                         agent.cns.isNotEmpty
-                            ? '${agent.roleDisplayLabel} • CNS ${agent.cns}'
+                            ? '${agent.roleDisplayLabel} • CNS ${PrivacyMask.maskSusCard(agent.cns)}'
                             : '${agent.roleDisplayLabel} • Ativo',
                         style: AppTextStyles.caption.copyWith(
                           color: AppColors.verdeSaude,

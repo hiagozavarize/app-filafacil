@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/privacy_mask.dart';
 import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/section_card.dart';
@@ -43,6 +44,31 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
     final queueState = ref.watch(queueProvider);
     final notifier = ref.read(queueProvider.notifier);
     final activeTickets = queueState.activeFilteredTickets;
+    final unitCounts = queueState.activeCountByUbs;
+    final totalAllActive =
+        queueState.waitingCount + queueState.inAttendanceCount;
+    final filteredUbsTotal =
+        queueState.filteredUbsWaitingCount +
+        queueState.filteredUbsInAttendanceCount;
+
+    // Monta chips de acesso rápido: "Todas" + unidades com pacientes ativos (+ UBS selecionada se vazia).
+    final sortedActiveUnits = unitCounts.entries.toList()
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        if (byCount != 0) return byCount;
+        return a.key.compareTo(b.key);
+      });
+    final quickUbsChips = <MapEntry<String, int>>[
+      MapEntry<String, int>(kAllUbsOption, totalAllActive),
+      ...sortedActiveUnits,
+      if (queueState.isFilteringBySpecificUbs &&
+          !sortedActiveUnits.any(
+            (e) =>
+                normalizeUbsName(e.key) ==
+                normalizeUbsName(queueState.selectedUbs),
+          ))
+        MapEntry<String, int>(queueState.selectedUbs, 0),
+    ];
 
     return Scaffold(
       appBar: FilaFacilHeader(
@@ -69,9 +95,82 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       UbsSelectField(
+                        label: 'Filtrar por Unidade de Saúde (UBS)',
                         selectedUbs: queueState.selectedUbs,
+                        includeAllOption: true,
+                        allOptionSubtitle: 'Exibir fila de todas as unidades',
+                        unitCounts: unitCounts,
                         onChanged: notifier.setSelectedUbs,
                       ),
+                      if (quickUbsChips.length > 1)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: quickUbsChips.map((entry) {
+                              final isAll = isAllUbsSelection(entry.key);
+                              final isSelected =
+                                  normalizeUbsName(queueState.selectedUbs) ==
+                                  normalizeUbsName(entry.key);
+                              final shortLabel = isAll
+                                  ? 'Todas (${entry.value})'
+                                  : '${entry.key} (${entry.value})';
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: InkWell(
+                                  key: Key(
+                                    'ubs_chip_${normalizeUbsName(entry.key)}',
+                                  ),
+                                  borderRadius: BorderRadius.circular(99),
+                                  onTap: () =>
+                                      notifier.setSelectedUbs(entry.key),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.verdeSaude
+                                          : AppColors.branco,
+                                      borderRadius: BorderRadius.circular(99),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.verdeSaude
+                                            : AppColors.azulClaro,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          isAll
+                                              ? Icons.domain_rounded
+                                              : Icons.local_hospital_rounded,
+                                          size: 13,
+                                          color: isSelected
+                                              ? AppColors.branco
+                                              : AppColors.azulUbs,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          shortLabel,
+                                          style: AppTextStyles.caption.copyWith(
+                                            color: isSelected
+                                                ? AppColors.branco
+                                                : AppColors.azulProfundo,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
                       Container(
                         decoration: BoxDecoration(
                           color: AppColors.branco,
@@ -115,7 +214,7 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                             final isSelected =
                                 queueState.selectedSpecialty == pill;
                             final label = pill == 'Todos'
-                                ? 'Todos (${queueState.waitingCount + queueState.inAttendanceCount})'
+                                ? 'Todos ($filteredUbsTotal)'
                                 : pill;
                             return Padding(
                               padding: const EdgeInsets.only(right: 8),
@@ -159,15 +258,14 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  // Resumo rápido da fila (3 mini cards)
+                  // Resumo rápido da fila (3 mini cards filtrados pela UBS selecionada)
                   Row(
                     children: [
                       Expanded(
                         child: _QuickStatBadge(
-                          value: queueState.waitingCount.toString().padLeft(
-                            2,
-                            '0',
-                          ),
+                          value: queueState.filteredUbsWaitingCount
+                              .toString()
+                              .padLeft(2, '0'),
                           label: 'Aguardando',
                           valueColor: AppColors.azulUbs,
                           bgColor: AppColors.cinzaClaro,
@@ -176,7 +274,7 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _QuickStatBadge(
-                          value: queueState.inAttendanceCount
+                          value: queueState.filteredUbsInAttendanceCount
                               .toString()
                               .padLeft(2, '0'),
                           label: 'Atendendo',
@@ -204,7 +302,9 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                   const SizedBox(height: 18),
                   // Card 2: Pacientes na Fila
                   SectionCard(
-                    title: 'Pacientes na Fila (Ordem SUS)',
+                    title: queueState.isFilteringBySpecificUbs
+                        ? 'Fila — ${queueState.selectedUbs}'
+                        : 'Pacientes na Fila (Ordem SUS)',
                     children: [
                       if (queueState.isLoading && activeTickets.isEmpty)
                         const Padding(
@@ -235,9 +335,30 @@ class _ConsultQueueScreenState extends ConsumerState<ConsultQueueScreen> {
                       else if (activeTickets.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                            'Nenhum paciente aguardando para este filtro.',
-                            style: AppTextStyles.bodyRegular,
+                          child: Column(
+                            children: [
+                              Text(
+                                queueState.isFilteringBySpecificUbs
+                                    ? 'Nenhum paciente na fila da ${queueState.selectedUbs} para este filtro.'
+                                    : 'Nenhum paciente aguardando para este filtro.',
+                                textAlign: TextAlign.center,
+                                style: AppTextStyles.bodyRegular,
+                              ),
+                              if (queueState.isFilteringBySpecificUbs) ...[
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      notifier.setSelectedUbs(kAllUbsOption),
+                                  icon: const Icon(
+                                    Icons.domain_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Ver fila de todas as unidades',
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         )
                       else
@@ -338,7 +459,7 @@ class _PatientQueueCard extends StatelessWidget {
       onTap: onTapCard,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
           color: AppColors.branco,
           borderRadius: BorderRadius.circular(14),
@@ -349,32 +470,38 @@ class _PatientQueueCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(
+                Expanded(
                   child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.azulUbs,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          ticket.positionBadge,
-                          style: const TextStyle(
-                            fontFamily: AppTextStyles.fontFamily,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.branco,
+                      Flexible(
+                        flex: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.azulUbs,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            ticket.positionBadge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTextStyles.fontFamily,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.branco,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
+                      const SizedBox(width: 6),
+                      Expanded(
                         child: Text(
                           ticket.patientName,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyles.cardTitle.copyWith(fontSize: 13),
                         ),
@@ -383,20 +510,26 @@ class _PatientQueueCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    ticket.status.label,
-                    style: AppTextStyles.caption.copyWith(
-                      color: statusFg,
-                      fontWeight: FontWeight.w600,
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusBg,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                    child: Text(
+                      ticket.status.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 11,
+                        color: statusFg,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -406,9 +539,10 @@ class _PatientQueueCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(
+                Expanded(
                   child: Text(
                     '${ticket.specialty} • ${ticket.room}',
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.caption.copyWith(
                       color: AppColors.azulUbs,
@@ -416,17 +550,45 @@ class _PatientQueueCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  ticket.cpf.isNotEmpty
-                      ? '${ticket.scheduledTime} • ${ticket.cpf}'
-                      : ticket.scheduledTime,
-                  style: AppTextStyles.caption.copyWith(
-                    fontWeight: FontWeight.w400,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    ticket.cpf.isNotEmpty
+                        ? '${ticket.scheduledTime} • ${PrivacyMask.maskCpf(ticket.cpf)}'
+                        : ticket.scheduledTime,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: AppTextStyles.caption.copyWith(
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(
+                  Icons.local_hospital_outlined,
+                  size: 14,
+                  color: AppColors.verdeSaude,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    ticket.ubsName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.azulProfundo,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

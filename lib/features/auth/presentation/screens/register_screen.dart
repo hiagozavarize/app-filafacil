@@ -27,6 +27,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
   bool _termsAccepted = true;
 
   @override
@@ -57,6 +59,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         _emailController.text.trim().isEmpty ||
         _passwordController.text.isEmpty) {
       _showError('Preencha nome, CPF, e-mail e senha para realizar o cadastro.');
+      return;
+    }
+
+    if (_passwordController.text.length < 6) {
+      _showError('A senha deve conter no mínimo 6 caracteres.');
       return;
     }
 
@@ -132,7 +139,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               const SizedBox(height: 28),
               AuthPlaceholderField(
                 label: 'Nome completo:',
-                hintText: 'Ex: Hiago Zavarize',
+                hintText: 'Ex: Maria Oliveira',
                 controller: _nameController,
               ),
               const SizedBox(height: 12),
@@ -163,14 +170,45 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 label: 'Senha:',
                 hintText: '••••••••••••',
                 controller: _passwordController,
-                obscureText: true,
+                obscureText: _obscurePassword,
+                suffixIcon: IconButton(
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: _obscurePassword ? 'Mostrar senha' : 'Ocultar senha',
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: AppColors.azulUbs,
+                  ),
+                ),
               ),
               const SizedBox(height: 12),
               AuthPlaceholderField(
                 label: 'Confirmar senha:',
                 hintText: '••••••••••••',
                 controller: _confirmPasswordController,
-                obscureText: true,
+                obscureText: _obscureConfirmPassword,
+                suffixIcon: IconButton(
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: _obscureConfirmPassword
+                      ? 'Mostrar senha'
+                      : 'Ocultar senha',
+                  onPressed: () => setState(
+                    () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                  ),
+                  icon: Icon(
+                    _obscureConfirmPassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: AppColors.azulUbs,
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
               SizedBox(

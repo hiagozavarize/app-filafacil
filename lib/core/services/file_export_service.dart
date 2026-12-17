@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../utils/privacy_mask.dart';
+
 class ExportedFileResult {
   const ExportedFileResult({
     required this.fileName,
@@ -53,18 +55,19 @@ class DefaultFileExportService implements IFileExportService {
     required String fileName,
     required String mimeType,
   }) async {
+    final safeFileName = PrivacyMask.sanitizeFileName(fileName);
     if (kIsWeb) {
       await SharePlus.instance.share(
         ShareParams(
           files: <XFile>[
-            XFile.fromData(bytes, name: fileName, mimeType: mimeType),
+            XFile.fromData(bytes, name: safeFileName, mimeType: mimeType),
           ],
-          subject: fileName,
+          subject: safeFileName,
         ),
       );
       return ExportedFileResult(
-        fileName: fileName,
-        savedLocation: fileName,
+        fileName: safeFileName,
+        savedLocation: safeFileName,
         mimeType: mimeType,
         savedDirectly: false,
       );
@@ -72,7 +75,7 @@ class DefaultFileExportService implements IFileExportService {
 
     // Garante sempre uma cópia local para permitir compartilhamento/abertura posterior.
     final tempDir = await getTemporaryDirectory();
-    final tempFile = File('${tempDir.path}/$fileName');
+    final tempFile = File('${tempDir.path}/$safeFileName');
     await tempFile.writeAsBytes(bytes, flush: true);
 
     if (Platform.isAndroid) {
@@ -80,14 +83,14 @@ class DefaultFileExportService implements IFileExportService {
         final savedPath = await _downloadsChannel.invokeMethod<String>(
           'saveToDownloads',
           <String, dynamic>{
-            'fileName': fileName,
+            'fileName': safeFileName,
             'mimeType': mimeType,
             'bytes': bytes,
           },
         );
         if (savedPath != null && savedPath.isNotEmpty) {
           return ExportedFileResult(
-            fileName: fileName,
+            fileName: safeFileName,
             savedLocation: savedPath,
             mimeType: mimeType,
             localFilePath: tempFile.path,
@@ -102,10 +105,10 @@ class DefaultFileExportService implements IFileExportService {
     if (Platform.isMacOS || Platform.isLinux || Platform.isWindows) {
       final downloadsDir = await getDownloadsDirectory();
       if (downloadsDir != null) {
-        final outFile = File('${downloadsDir.path}/$fileName');
+        final outFile = File('${downloadsDir.path}/$safeFileName');
         await outFile.writeAsBytes(bytes, flush: true);
         return ExportedFileResult(
-          fileName: fileName,
+          fileName: safeFileName,
           savedLocation: outFile.path,
           mimeType: mimeType,
           localFilePath: outFile.path,
@@ -115,20 +118,20 @@ class DefaultFileExportService implements IFileExportService {
     }
 
     final docsDir = await getApplicationDocumentsDirectory();
-    final docsFile = File('${docsDir.path}/$fileName');
+    final docsFile = File('${docsDir.path}/$safeFileName');
     await docsFile.writeAsBytes(bytes, flush: true);
 
     await SharePlus.instance.share(
       ShareParams(
         files: <XFile>[
-          XFile(docsFile.path, name: fileName, mimeType: mimeType),
+          XFile(docsFile.path, name: safeFileName, mimeType: mimeType),
         ],
-        subject: fileName,
+        subject: safeFileName,
       ),
     );
 
     return ExportedFileResult(
-      fileName: fileName,
+      fileName: safeFileName,
       savedLocation: docsFile.path,
       mimeType: mimeType,
       localFilePath: docsFile.path,

@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/errors/app_exception.dart';
+import '../../../history/presentation/providers/history_provider.dart';
+import '../../../queue/presentation/providers/queue_provider.dart';
+import '../../../stats/presentation/providers/stats_provider.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../domain/entities/health_agent.dart';
 
@@ -35,7 +38,7 @@ class AuthState {
 class AuthNotifier extends Notifier<AuthState> {
   @override
   AuthState build() {
-    return const AuthState(agent: HealthAgent.defaultMock);
+    return const AuthState(agent: HealthAgent.empty);
   }
 
   IAuthRepository get _repository => ref.read(authRepositoryProvider);
@@ -188,8 +191,11 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> logout() async {
     await _repository.logout();
+    ref.read(queueProvider.notifier).clearSessionData();
+    ref.read(historyProvider.notifier).clearSessionData();
+    ref.read(statsProvider.notifier).clearSessionData();
     state = const AuthState(
-      agent: HealthAgent.defaultMock,
+      agent: HealthAgent.empty,
       isAuthenticated: false,
     );
   }

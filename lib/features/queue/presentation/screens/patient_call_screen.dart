@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/privacy_mask.dart';
 import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/section_card.dart';
@@ -12,11 +13,18 @@ import '../providers/queue_provider.dart';
 
 /// 09. Detalhes do Agendamento na Fila (somente consulta e comprovante;
 /// a chamada de pacientes e o painel da TV ficam exclusivamente no sistema web da UBS).
-class PatientCallScreen extends ConsumerWidget {
+class PatientCallScreen extends ConsumerStatefulWidget {
   const PatientCallScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PatientCallScreen> createState() => _PatientCallScreenState();
+}
+
+class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
+  bool _revealSensitiveData = false;
+
+  @override
+  Widget build(BuildContext context) {
     final agent = ref.watch(authProvider).agent;
     final queueState = ref.watch(queueProvider);
     final ticket =
@@ -100,24 +108,67 @@ class PatientCallScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const Center(
-                            child: Text(
-                              'Ficha do Agendamento',
-                              style: AppTextStyles.sectionTitle,
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Ficha do Agendamento',
+                                  style: AppTextStyles.sectionTitle,
+                                ),
+                              ),
+                              if (ticket.cpf.isNotEmpty ||
+                                  ticket.susCard.isNotEmpty)
+                                TextButton.icon(
+                                  key: const Key('toggle_sensitive_data'),
+                                  onPressed: () => setState(
+                                    () => _revealSensitiveData =
+                                        !_revealSensitiveData,
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  icon: Icon(
+                                    _revealSensitiveData
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    size: 16,
+                                    color: AppColors.azulUbs,
+                                  ),
+                                  label: Text(
+                                    _revealSensitiveData
+                                        ? 'Ocultar'
+                                        : 'Exibir',
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.azulUbs,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           _FichaRow(label: 'Nome:', value: ticket.patientName),
                           if (ticket.cpf.isNotEmpty)
                             _FichaRow(
                               label: ticket.age > 0 ? 'Idade / CPF:' : 'CPF:',
                               value: ticket.age > 0
-                                  ? '${ticket.age} anos • ${ticket.cpf}'
-                                  : ticket.cpf,
+                                  ? '${ticket.age} anos • ${_revealSensitiveData ? ticket.cpf : PrivacyMask.maskCpf(ticket.cpf)}'
+                                  : (_revealSensitiveData
+                                        ? ticket.cpf
+                                        : PrivacyMask.maskCpf(ticket.cpf)),
                             ),
                           if (ticket.susCard.isNotEmpty)
                             _FichaRow(
                               label: 'Cartão SUS:',
-                              value: ticket.susCard,
+                              value: _revealSensitiveData
+                                  ? ticket.susCard
+                                  : PrivacyMask.maskSusCard(ticket.susCard),
                             ),
                           _FichaRow(
                             label: 'Prioridade Legal:',

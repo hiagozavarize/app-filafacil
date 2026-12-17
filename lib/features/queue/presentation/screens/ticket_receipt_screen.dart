@@ -6,6 +6,7 @@ import '../../../../core/services/whatsapp_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/input_formatters.dart';
+import '../../../../core/utils/privacy_mask.dart';
 import '../../../../core/widgets/filafacil_button.dart';
 import '../../../../core/widgets/filafacil_header.dart';
 import '../../../../core/widgets/filafacil_text_field.dart';
@@ -251,16 +252,19 @@ class _TicketReceiptScreenState extends ConsumerState<TicketReceiptScreen> {
                             value: ticket.patientName,
                           ),
                           if (ticket.cpf.isNotEmpty)
-                            _TicketInfoRow(label: 'CPF', value: ticket.cpf),
+                            _TicketInfoRow(
+                              label: 'CPF',
+                              value: PrivacyMask.maskCpf(ticket.cpf),
+                            ),
                           if (ticket.phone.isNotEmpty)
                             _TicketInfoRow(
                               label: 'Contato',
-                              value: ticket.phone,
+                              value: PrivacyMask.maskPhone(ticket.phone),
                             ),
                           if (ticket.susCard.isNotEmpty)
                             _TicketInfoRow(
                               label: 'Cartão SUS',
-                              value: ticket.susCard,
+                              value: PrivacyMask.maskSusCard(ticket.susCard),
                             ),
                           _TicketInfoRow(
                             label: 'Prioridade',

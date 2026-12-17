@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
+import 'package:filafacil_ubs/core/router/app_router.dart';
 import 'package:filafacil_ubs/core/services/file_export_service.dart';
 import 'package:filafacil_ubs/core/services/whatsapp_service.dart';
 import 'package:filafacil_ubs/core/utils/input_formatters.dart';
+import 'package:filafacil_ubs/core/utils/privacy_mask.dart';
 import 'package:filafacil_ubs/core/widgets/ubs_select_field.dart';
 import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.dart';
 import 'package:filafacil_ubs/features/auth/domain/entities/health_agent.dart';
@@ -873,8 +875,8 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('cadsus_results_container')), findsOneWidget);
       expect(find.text('Benedita Souza Costa'), findsOneWidget);
-      expect(find.text('CPF: 389.220.198-10'), findsOneWidget);
-      expect(find.text('CNS: 892 4410 2981 0001'), findsOneWidget);
+      expect(find.text('CPF: ***.220.198-**'), findsOneWidget);
+      expect(find.text('CNS: 892 **** **** 0001'), findsOneWidget);
       expect(find.text('Nasc.: 12/03/1940'), findsOneWidget);
 
       await tester.tap(find.text('Benedita Souza Costa'));
@@ -995,6 +997,279 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'ConsultQueueScreen filtra a fila separadamente por Unidade Básica de Saúde (UBS)',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final multiUbsRepo = _MultiUbsQueueRepository();
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+          queueRepositoryProvider.overrideWithValue(multiUbsRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: ConsultQueueScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Por padrão exibe "Todas as Unidades" com todos os 3 pacientes de UBS distintas
+      expect(container.read(queueProvider).selectedUbs, kAllUbsOption);
+      expect(container.read(queueProvider).activeFilteredTickets.length, 3);
+      expect(find.text('Paciente Bacuri'), findsOneWidget);
+      expect(find.text('Paciente Centro'), findsOneWidget);
+      expect(find.text('Paciente Zona Rural'), findsOneWidget);
+      expect(find.text('Todos (3)'), findsOneWidget);
+
+      // Filtra só pela UBS Bacuri usando o chip rápido
+      final bacuriChip = find.byKey(
+        Key('ubs_chip_${normalizeUbsName('UBS Bacuri')}'),
+      );
+      await tester.ensureVisible(bacuriChip);
+      await tester.pumpAndSettle();
+      await tester.tap(bacuriChip);
+      await tester.pumpAndSettle();
+
+      expect(container.read(queueProvider).selectedUbs, 'UBS Bacuri');
+      expect(container.read(queueProvider).activeFilteredTickets.length, 1);
+      expect(container.read(queueProvider).filteredUbsWaitingCount, 1);
+      expect(container.read(queueProvider).filteredUbsInAttendanceCount, 0);
+      expect(find.text('Fila — UBS Bacuri'), findsOneWidget);
+      expect(find.text('Todos (1)'), findsOneWidget);
+      expect(find.text('Paciente Bacuri'), findsOneWidget);
+      expect(find.text('Paciente Centro'), findsNothing);
+      expect(find.text('Paciente Zona Rural'), findsNothing);
+
+      // Filtra pela UBS Centro e confirma que NÃO mistura com "UBS Centro Novo (Zona Rural)"
+      final centroChip = find.byKey(
+        Key('ubs_chip_${normalizeUbsName('UBS Centro')}'),
+      );
+      await tester.ensureVisible(centroChip);
+      await tester.pumpAndSettle();
+      await tester.tap(centroChip);
+      await tester.pumpAndSettle();
+
+      expect(container.read(queueProvider).selectedUbs, 'UBS Centro');
+      expect(container.read(queueProvider).activeFilteredTickets.length, 1);
+      expect(container.read(queueProvider).filteredUbsWaitingCount, 0);
+      expect(container.read(queueProvider).filteredUbsInAttendanceCount, 1);
+      expect(find.text('Paciente Centro'), findsOneWidget);
+      expect(find.text('Paciente Zona Rural'), findsNothing);
+      expect(find.text('Paciente Bacuri'), findsNothing);
+
+      // Seleciona uma UBS sem pacientes ("UBS Planalto") pelo seletor pesquisável
+      await tester.ensureVisible(find.byKey(const Key('ubs_select_tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ubs_select_tap')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('ubs_search_input')),
+        'Planalto',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UBS Planalto'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(queueProvider).activeFilteredTickets, isEmpty);
+      expect(
+        find.text('Nenhum paciente na fila da UBS Planalto para este filtro.'),
+        findsOneWidget,
+      );
+
+      // Clica em "Ver fila de todas as unidades" para limpar o filtro
+      await tester.ensureVisible(find.text('Ver fila de todas as unidades'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver fila de todas as unidades'));
+      await tester.pumpAndSettle();
+
+      expect(container.read(queueProvider).selectedUbs, kAllUbsOption);
+      expect(container.read(queueProvider).activeFilteredTickets.length, 3);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Segurança e LGPD: mascara PII na tela, limpa memória no logout e bloqueia rotas sem autenticação',
+    (WidgetTester tester) async {
+      // 1. Valida mascaramento LGPD e sanitização de arquivo/erros
+      expect(PrivacyMask.maskCpf('412.890.123-00'), '***.890.123-**');
+      expect(PrivacyMask.maskSusCard('898 0012 3456 7890'), '898 **** **** 7890');
+      expect(PrivacyMask.maskPhone('(99) 98412-5590'), '(99) *****-5590');
+      expect(
+        PrivacyMask.sanitizeFileName('../../etc/passwd'),
+        'passwd',
+      );
+      expect(
+        PrivacyMask.sanitizeErrorMessage('Invalid `prisma.ticket.findMany()`'),
+        'Erro interno temporário no servidor. Tente novamente em instantes.',
+      );
+      expect(
+        PrivacyMask.sanitizeErrorMessage('<html><body>502 Bad Gateway</body></html>'),
+        'Serviço temporariamente indisponível. Tente novamente em instantes.',
+      );
+
+      // 2. Valida que PatientCallScreen oculta CPF e Cartão SUS por padrão
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+          queueRepositoryProvider.overrideWithValue(MockQueueRepository()),
+          historyRepositoryProvider.overrideWithValue(MockHistoryRepository()),
+          statsRepositoryProvider.overrideWithValue(MockStatsRepository()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.runAsync(() async {
+        await container.read(queueProvider.notifier).loadQueue();
+        await container.read(historyProvider.notifier).loadHistory();
+        await container.read(statsProvider.notifier).loadStats();
+      });
+      container
+          .read(queueProvider.notifier)
+          .selectTicketForCall(container.read(queueProvider).tickets.first);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: PatientCallScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // CPF e Cartão SUS completos NÃO devem aparecer expostos inicialmente
+      expect(find.textContaining('412.890.123-00'), findsNothing);
+      expect(find.textContaining('898 0012 3456 7890'), findsNothing);
+      expect(find.textContaining('***.890.123-**'), findsOneWidget);
+      expect(find.text('898 **** **** 7890'), findsOneWidget);
+
+      // Botão Exibir revela apenas sob demanda do profissional
+      await tester.tap(find.byKey(const Key('toggle_sensitive_data')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('412.890.123-00'), findsOneWidget);
+      expect(find.text('898 0012 3456 7890'), findsOneWidget);
+
+      // 3. Logout deve purgar fila, histórico e estatísticas da memória
+      expect(container.read(queueProvider).tickets, isNotEmpty);
+      expect(container.read(historyProvider).records, isNotEmpty);
+
+      await tester.runAsync(() async {
+        await container.read(authProvider.notifier).logout();
+      });
+
+      expect(container.read(authProvider).isAuthenticated, isFalse);
+      expect(container.read(authProvider).agent.cpf, isEmpty);
+      expect(container.read(queueProvider).tickets, isEmpty);
+      expect(container.read(historyProvider).records, isEmpty);
+      expect(container.read(statsProvider).stats.finishedCount, 0);
+
+      // 4. Guarda de rota impede acesso a /consult-queue sem autenticação
+      final router = container.read(appRouterProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      router.go('/consult-queue');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fazer Login'), findsOneWidget);
+      expect(find.text('Consultar Fila'), findsNothing);
+    },
+  );
+}
+
+class _MultiUbsQueueRepository extends MockQueueRepository {
+  static const List<QueueTicket> _multiTickets = <QueueTicket>[
+    QueueTicket(
+      id: 'm-01',
+      positionNumber: 1,
+      ticketCode: 'PRE-101',
+      protocol: '#PRE-101',
+      patientName: 'Paciente Centro',
+      cpf: '111.111.111-11',
+      birthDate: '01/01/1960',
+      age: 66,
+      susCard: '898 0001 0001 0001',
+      specialty: 'Clínica Geral',
+      room: 'Consultorio 01',
+      ubsName: 'UBS Centro',
+      scheduledDate: '17 Dez 2026',
+      scheduledTime: '08:00',
+      priorityLabel: 'Prioridade: Idoso 60+',
+      priority: TicketPriority.preferencial60,
+      triageNotes: 'Rotina',
+      status: QueueStatus.inAttendance,
+    ),
+    QueueTicket(
+      id: 'm-02',
+      positionNumber: 2,
+      ticketCode: 'NOR-102',
+      protocol: '#NOR-102',
+      patientName: 'Paciente Bacuri',
+      cpf: '222.222.222-22',
+      birthDate: '10/05/1988',
+      age: 38,
+      susCard: '898 0002 0002 0002',
+      specialty: 'Pediatria',
+      room: 'Consultorio 04',
+      ubsName: 'UBS Bacuri',
+      scheduledDate: '17 Dez 2026',
+      scheduledTime: '09:00',
+      priorityLabel: 'Atendimento Regular',
+      priority: TicketPriority.normal,
+      triageNotes: 'Consulta pediátrica',
+      status: QueueStatus.waiting,
+    ),
+    QueueTicket(
+      id: 'm-03',
+      positionNumber: 3,
+      ticketCode: 'NOR-103',
+      protocol: '#NOR-103',
+      patientName: 'Paciente Zona Rural',
+      cpf: '333.333.333-33',
+      birthDate: '20/08/1992',
+      age: 34,
+      susCard: '898 0003 0003 0003',
+      specialty: 'Odontologia',
+      room: 'Consultorio 02',
+      ubsName: 'UBS Centro Novo (Zona Rural)',
+      scheduledDate: '17 Dez 2026',
+      scheduledTime: '10:00',
+      priorityLabel: 'Atendimento Regular',
+      priority: TicketPriority.normal,
+      triageNotes: 'Avaliação odontológica',
+      status: QueueStatus.waiting,
+    ),
+  ];
+
+  @override
+  Future<List<QueueTicket>> getQueueTickets({
+    String? status,
+    String? specialty,
+    String? roomId,
+    String? search,
+  }) async => _multiTickets;
+
+  @override
+  Future<List<QueueTicket>> getWaitingQueue() async => _multiTickets
+      .where(
+        (t) => t.status == QueueStatus.waiting || t.status == QueueStatus.next,
+      )
+      .toList();
 }
 
 class _CustomRoomsQueueRepository extends MockQueueRepository {

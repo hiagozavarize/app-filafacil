@@ -143,6 +143,11 @@ class StatsNotifier extends Notifier<StatsState> {
       subject: 'Relatório FilaFácil UBS (${state.period.label})',
     );
   }
+
+  /// Limpa indicadores em memória ao encerrar a sessão.
+  void clearSessionData() {
+    state = const StatsState();
+  }
 }
 
 final statsProvider = NotifierProvider<StatsNotifier, StatsState>(

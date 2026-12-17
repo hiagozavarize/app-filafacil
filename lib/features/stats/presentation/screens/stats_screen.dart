@@ -272,6 +272,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     children: [
                       UbsSelectField(
                         selectedUbs: queueState.selectedUbs,
+                        includeAllOption: true,
+                        allOptionSubtitle: 'Visão consolidada de todas as unidades',
                         onChanged: queueNotifier.setSelectedUbs,
                       ),
                       SingleChildScrollView(

@@ -83,8 +83,11 @@ class SecureStorageService {
       : await _storage.read(key: _refreshTokenKey);
 
   Future<void> setRefreshToken(String token) async {
-    _memoryFallback[_refreshTokenKey] = token;
-    await _storage?.write(key: _refreshTokenKey, value: token);
+    if (_storage == null) {
+      _memoryFallback[_refreshTokenKey] = token;
+      return;
+    }
+    await _storage.write(key: _refreshTokenKey, value: token);
   }
 
   Future<String?> getActiveUbs() async =>
@@ -93,8 +96,11 @@ class SecureStorageService {
       : await _storage.read(key: _activeUbsKey);
 
   Future<void> setActiveUbs(String ubsName) async {
-    _memoryFallback[_activeUbsKey] = ubsName;
-    await _storage?.write(key: _activeUbsKey, value: ubsName);
+    if (_storage == null) {
+      _memoryFallback[_activeUbsKey] = ubsName;
+      return;
+    }
+    await _storage.write(key: _activeUbsKey, value: ubsName);
   }
 
   Future<void> clearAuthSession() async {
@@ -102,12 +108,21 @@ class SecureStorageService {
     _memoryFallback.remove(_accessTokenKey);
     _memoryFallback.remove(_refreshTokenKey);
     _memoryFallback.remove(_rememberSessionKey);
+    _memoryFallback.remove(_activeUbsKey);
     await _storage?.delete(key: _accessTokenKey);
     await _storage?.delete(key: _refreshTokenKey);
     await _storage?.delete(key: _rememberSessionKey);
+    await _storage?.delete(key: _activeUbsKey);
   }
 }
 
 final secureStorageProvider = Provider<SecureStorageService>((ref) {
-  return SecureStorageService(const FlutterSecureStorage());
+  return SecureStorageService(
+    const FlutterSecureStorage(
+      aOptions: AndroidOptions(resetOnError: true),
+      iOptions: IOSOptions(
+        accessibility: KeychainAccessibility.first_unlock_this_device,
+      ),
+    ),
+  );
 });
