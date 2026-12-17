@@ -10,6 +10,7 @@ import 'package:filafacil_ubs/features/auth/data/repositories/auth_repository.da
 import 'package:filafacil_ubs/features/auth/domain/entities/health_agent.dart';
 import 'package:filafacil_ubs/features/auth/presentation/providers/auth_provider.dart';
 import 'package:filafacil_ubs/features/auth/presentation/screens/login_screen.dart';
+import 'package:filafacil_ubs/features/auth/presentation/screens/register_screen.dart';
 import 'package:filafacil_ubs/features/history/data/repositories/history_repository.dart';
 import 'package:filafacil_ubs/features/history/presentation/providers/history_provider.dart';
 import 'package:filafacil_ubs/features/home/presentation/screens/home_screen.dart';
@@ -1188,6 +1189,106 @@ void main() {
 
       expect(find.text('Fazer Login'), findsOneWidget);
       expect(find.text('Consultar Fila'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Login ADM normaliza CPF com traços (000-000-000-02) e RegisterScreen permite cadastro com conta Gmail',
+    (WidgetTester tester) async {
+      // 1. Normalização do CPF do ADM digitado com traços ou sem pontuação
+      expect(
+        RemoteAuthRepository.normalizeLoginIdentifier('000-000-000-02'),
+        '000.000.000-02',
+      );
+      expect(
+        RemoteAuthRepository.normalizeLoginIdentifier('00000000002'),
+        '000.000.000-02',
+      );
+      expect(
+        RemoteAuthRepository.normalizeLoginIdentifier('Agente.Saude@Gmail.com'),
+        'agente.saude@gmail.com',
+      );
+
+      // 2. Deserialização exata do retorno real de /api/auth/login da conta ADMIN em produção
+      final adminAgent = HealthAgent.fromJson(const <String, dynamic>{
+        'id': 'abea7e68-0783-4dc1-b400-30f9c7b107b2',
+        'name': 'Administrador UBS 02',
+        'cpf': '000.000.000-02',
+        'email': 'admin2@filafacil.ubs',
+        'role': 'ADMIN',
+        'unit': 'UBS Bacuri I',
+        'phone': '',
+        'registrationNumber': 'ADM-002',
+      });
+      expect(adminAgent.roleDisplayLabel, 'Administrador');
+      expect(adminAgent.assignedUbs, 'UBS Bacuri I');
+      expect(adminAgent.registration, 'ADM-002');
+      expect(adminAgent.toProfileUpdateJson()['unit'], 'UBS Bacuri I');
+      expect(adminAgent.toProfileUpdateJson()['registrationNumber'], 'ADM-002');
+
+      // 3. Fluxo completo de cadastro de Agente de Saúde usando conta @gmail.com
+      final mockAuthRepo = MockAuthRepository();
+      final container = ProviderContainer(
+        overrides: [authRepositoryProvider.overrideWithValue(mockAuthRepo)],
+      );
+      addTearDown(container.dispose);
+
+      final router = GoRouter(
+        initialLocation: '/register',
+        routes: [
+          GoRoute(
+            path: '/register',
+            builder: (_, _) => const RegisterScreen(),
+          ),
+          GoRoute(
+            path: '/home',
+            builder: (_, _) => const Scaffold(body: Text('Home Logada')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('E-mail (Gmail ou pessoal):'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextField).at(0),
+        'Agente Maria Silva',
+      );
+      await tester.enterText(find.byType(TextField).at(1), '52998224725');
+      await tester.enterText(
+        find.byType(TextField).at(2),
+        'maria.agente.itz@gmail.com',
+      );
+      await tester.enterText(find.byType(TextField).at(3), '99988776655');
+      await tester.enterText(find.byType(TextField).at(4), 'Senha@2026');
+      await tester.enterText(find.byType(TextField).at(5), 'Senha@2026');
+      await tester.pump();
+
+      final registerBtn = find.text('Fazer cadastro');
+      await tester.ensureVisible(registerBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(registerBtn);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cadastrado com sucesso!'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(container.read(authProvider).isAuthenticated, isTrue);
+      expect(
+        container.read(authProvider).agent.email,
+        'maria.agente.itz@gmail.com',
+      );
+      expect(find.text('Home Logada'), findsOneWidget);
     },
   );
 }

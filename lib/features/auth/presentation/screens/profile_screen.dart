@@ -185,8 +185,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       readOnly: true,
                     ),
                     FormQuestionField(
-                      label: 'E-mail Institucional',
-                      hintText: 'agente@saude.ubs.gov.br',
+                      label: 'E-mail Cadastrado',
+                      hintText: 'ex: seuemail@gmail.com',
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       readOnly: true,

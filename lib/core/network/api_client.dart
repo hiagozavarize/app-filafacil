@@ -77,14 +77,35 @@ class ApiClient {
     );
   }
 
+  Future<T> _withColdStartRetry<T>(Future<T> Function() requestFn) async {
+    try {
+      return await requestFn();
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      final isTransient =
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.connectionError ||
+          code == 502 ||
+          code == 503 ||
+          code == 504;
+      if (!isTransient) rethrow;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      return await requestFn();
+    }
+  }
+
   Future<Map<String, dynamic>> get(
     String path, {
     Map<String, dynamic>? queryParameters,
   }) async {
     try {
-      final response = await _dio.get<dynamic>(
-        path,
-        queryParameters: _cleanQuery(queryParameters),
+      final response = await _withColdStartRetry(
+        () => _dio.get<dynamic>(
+          path,
+          queryParameters: _cleanQuery(queryParameters),
+        ),
       );
       return _asMap(response.data);
     } on DioException catch (e) {
@@ -166,7 +187,9 @@ class ApiClient {
     Map<String, dynamic>? data,
   }) async {
     try {
-      final response = await _dio.post<dynamic>(path, data: data);
+      final response = await _withColdStartRetry(
+        () => _dio.post<dynamic>(path, data: data),
+      );
       return _asMap(response.data);
     } on DioException catch (e) {
       throw _mapDioException(e);
@@ -250,7 +273,18 @@ class ApiClient {
     final data = error.response?.data;
     String? serverMessage;
     if (data is Map<String, dynamic>) {
-      serverMessage = data['error'] as String? ?? data['message'] as String?;
+      final details = data['details'];
+      String? detailMessage;
+      if (details is List && details.isNotEmpty) {
+        final first = details.first;
+        if (first is Map && first['message'] is String) {
+          detailMessage = (first['message'] as String).trim();
+        }
+      }
+      serverMessage =
+          (detailMessage != null && detailMessage.isNotEmpty)
+          ? detailMessage
+          : (data['error'] as String? ?? data['message'] as String?);
     } else if (data is String && data.trim().isNotEmpty) {
       serverMessage = data.trim();
     }

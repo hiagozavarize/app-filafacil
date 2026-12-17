@@ -42,7 +42,9 @@ class HealthAgent extends Equatable {
       'ADMIN' || 'ADM' || 'ADMINISTRADOR' => 'Administrador',
       'MEDICO' => 'Médico(a)',
       'ENFERMEIRO' => 'Enfermeiro(a)',
-      'RECEPCAO' => 'Recepção / Triagem',
+      'TEC_ENFERMAGEM' => 'Téc. Enfermagem',
+      'DENTISTA' => 'Dentista',
+      'RECEPCAO' || 'RECEPCIONISTA' => 'Recepção / Triagem',
       'COORDENADORA' || 'COORDENADOR' => 'Coordenação UBS',
       'AGENTE_SAUDE' || 'ACS' => 'Agente de Saúde',
       _ => role.isEmpty ? 'Agente de Saúde' : role,
@@ -79,9 +81,14 @@ class HealthAgent extends Equatable {
 
   factory HealthAgent.fromJson(Map<String, dynamic> json) {
     final unit =
+        (json['unit'] as String?) ??
         (json['unitName'] as String?) ??
         (json['assigned_ubs'] as String?) ??
         'UBS Centro';
+    final registrationValue =
+        (json['registrationNumber'] as String?) ??
+        (json['registration'] as String?) ??
+        '';
     return HealthAgent(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] as String? ?? '').trim().isNotEmpty
@@ -93,7 +100,7 @@ class HealthAgent extends Equatable {
       cns: json['cns'] as String? ?? '',
       role: json['role'] as String? ?? 'RECEPCAO',
       assignedUbs: unit.trim().isNotEmpty ? unit.trim() : 'UBS Centro',
-      registration: json['registration'] as String? ?? '',
+      registration: registrationValue,
       avatarUrl: json['avatarUrl'] as String?,
       isActive: json['isActive'] as bool? ?? json['is_active'] as bool? ?? true,
     );
@@ -116,13 +123,15 @@ class HealthAgent extends Equatable {
     };
   }
 
-  /// Payload exato aceito por `PUT /api/users/profile`.
+  /// Payload aceito por `PUT /api/users/profile` (envia chaves `unit` e `unitName` para compatibilidade).
   Map<String, dynamic> toProfileUpdateJson() {
     return <String, dynamic>{
       'name': name,
       'phone': phone,
       'role': role,
+      'unit': assignedUbs,
       'unitName': assignedUbs,
+      'registrationNumber': registration,
       'registration': registration,
     };
   }
@@ -145,7 +154,7 @@ class HealthAgent extends Equatable {
     id: 'agent-01',
     name: 'Profissional Demonstração',
     cpf: '000.000.000-00',
-    email: 'demo@saude.ubs.gov.br',
+    email: 'agente.saude@gmail.com',
     phone: '(99) 90000-0000',
     cns: '700000000000000',
     role: 'RECEPCAO',

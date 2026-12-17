@@ -44,11 +44,11 @@ final class EnvConfig {
     return apiBaseUrl;
   }
 
-  /// Timeout de conexão HTTP (dimensionado para suportar cold-start no Render).
-  static const Duration connectTimeout = Duration(seconds: 45);
+  /// Timeout de conexão HTTP (dimensionado para suportar cold-start no Render Free).
+  static const Duration connectTimeout = Duration(seconds: 65);
 
-  /// Timeout de leitura HTTP (dimensionado para suportar cold-start no Render).
-  static const Duration receiveTimeout = Duration(seconds: 45);
+  /// Timeout de leitura HTTP (dimensionado para suportar cold-start no Render Free).
+  static const Duration receiveTimeout = Duration(seconds: 65);
 
   /// Versão exibida no app.
   static const String appVersionLabel = 'SUS Digital • Versão 1.0';

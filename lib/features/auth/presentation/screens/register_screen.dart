@@ -51,14 +51,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 
+  static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]{2,}$');
+
   Future<void> _handleRegister() async {
     FocusScope.of(context).unfocus();
 
+    final cleanEmail = _emailController.text.trim().toLowerCase();
     if (_nameController.text.trim().isEmpty ||
         _cpfController.text.trim().isEmpty ||
-        _emailController.text.trim().isEmpty ||
+        cleanEmail.isEmpty ||
         _passwordController.text.isEmpty) {
       _showError('Preencha nome, CPF, e-mail e senha para realizar o cadastro.');
+      return;
+    }
+
+    if (!_emailRegex.hasMatch(cleanEmail)) {
+      _showError('Informe um e-mail válido (ex: seuemail@gmail.com).');
       return;
     }
 
@@ -82,10 +90,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         .register(
           name: _nameController.text,
           cpf: _cpfController.text,
-          email: _emailController.text,
+          email: cleanEmail,
           phone: _phoneController.text,
           password: _passwordController.text,
-          role: 'RECEPCAO',
+          role: 'ACS',
           unitName: 'UBS Centro',
           termsAccepted: _termsAccepted,
         );
@@ -152,8 +160,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               ),
               const SizedBox(height: 12),
               AuthPlaceholderField(
-                label: 'Email:',
-                hintText: 'agente@saude.ubs.gov.br',
+                label: 'E-mail (Gmail ou pessoal):',
+                hintText: 'ex: seuemail@gmail.com',
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
               ),

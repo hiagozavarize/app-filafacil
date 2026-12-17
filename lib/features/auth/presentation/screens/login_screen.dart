@@ -31,7 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.initState();
     final prefillMock = kDebugMode && EnvConfig.useMockBackend;
     _loginController = TextEditingController(
-      text: prefillMock ? 'demo@saude.ubs.gov.br' : '',
+      text: prefillMock ? 'agente.saude@gmail.com' : '',
     );
     _passwordController = TextEditingController();
   }
@@ -120,7 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 52),
                 AuthPlaceholderField(
                   label: 'CPF ou E-mail:',
-                  hintText: '000.000.000-00 ou email@ubs.gov.br',
+                  hintText: '000.000.000-00 ou seuemail@gmail.com',
                   controller: _loginController,
                   keyboardType: TextInputType.emailAddress,
                 ),
@@ -294,7 +294,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Informe seu CPF ou e-mail institucional cadastrado na UBS:',
+            'Informe seu CPF ou e-mail cadastrado (ex: Gmail):',
             style: AppTextStyles.bodyRegular,
           ),
           const SizedBox(height: 12),

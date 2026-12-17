@@ -4,6 +4,7 @@ import '../../../../core/config/env_config.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/storage/secure_storage_service.dart';
+import '../../../../core/utils/input_formatters.dart';
 import '../../domain/entities/health_agent.dart';
 
 /// Contrato de repositório de autenticação e perfil do operador da UBS.
@@ -53,16 +54,33 @@ class RemoteAuthRepository implements IAuthRepository {
   final ApiClient apiClient;
   final SecureStorageService secureStorage;
 
+  /// Normaliza identificador de login: se for e-mail mantém minúsculo;
+  /// se contiver 11 dígitos sem `@` (ex: `000-000-000-02` ou `00000000002`),
+  /// formata para o padrão de CPF `000.000.000-02`.
+  static String normalizeLoginIdentifier(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.contains('@')) {
+      return trimmed.toLowerCase();
+    }
+    final digits = digitsOnly(trimmed);
+    if (digits.length == 11) {
+      return formatCpf(digits);
+    }
+    return trimmed;
+  }
+
   @override
   Future<HealthAgent> login({
     required String login,
     required String password,
     bool rememberMe = true,
   }) async {
+    final normalizedLogin = normalizeLoginIdentifier(login);
     final response = await apiClient.post(
       ApiEndpoints.login,
       data: <String, dynamic>{
-        'login': login.trim(),
+        'login': normalizedLogin,
+        'identifier': normalizedLogin,
         'password': password,
         'rememberMe': rememberMe,
       },
@@ -96,19 +114,29 @@ class RemoteAuthRepository implements IAuthRepository {
     String? registration,
     bool termsAccepted = true,
   }) async {
+    final cleanCpfDigits = digitsOnly(cpf);
+    final formattedCpf = cleanCpfDigits.length == 11
+        ? formatCpf(cleanCpfDigits)
+        : cpf.trim();
+    final normalizedEmail = email.trim().toLowerCase();
     final payload = <String, dynamic>{
       'name': name.trim(),
-      'email': email.trim(),
-      'cpf': cpf.trim(),
+      'email': normalizedEmail,
+      'cpf': formattedCpf,
       'password': password,
+      'acceptedTerms': termsAccepted,
       'termsAccepted': termsAccepted,
       if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
       if (role != null && role.trim().isNotEmpty) 'role': role.trim(),
       if (cns != null && cns.trim().isNotEmpty) 'cns': cns.trim(),
-      if (unitName != null && unitName.trim().isNotEmpty)
+      if (unitName != null && unitName.trim().isNotEmpty) ...{
+        'unit': unitName.trim(),
         'unitName': unitName.trim(),
-      if (registration != null && registration.trim().isNotEmpty)
+      },
+      if (registration != null && registration.trim().isNotEmpty) ...{
+        'registrationNumber': registration.trim(),
         'registration': registration.trim(),
+      },
     };
 
     final response = await apiClient.post(ApiEndpoints.register, data: payload);
@@ -141,9 +169,13 @@ class RemoteAuthRepository implements IAuthRepository {
 
   @override
   Future<void> forgotPassword({required String emailOrCpf}) async {
+    final normalized = normalizeLoginIdentifier(emailOrCpf);
     await apiClient.post(
       ApiEndpoints.forgotPassword,
-      data: <String, dynamic>{'emailOrCpf': emailOrCpf.trim()},
+      data: <String, dynamic>{
+        'identifier': normalized,
+        'emailOrCpf': normalized,
+      },
     );
   }
 
